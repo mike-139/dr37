@@ -305,5 +305,42 @@ def test_rezepte_je_shop_und_loeschen(c):
     assert c.get(f"/api/shops/{sid}/rezepte").json() == []
 
 
+def test_testlauf_nur_mit_artikel_desselben_shops(c):
+    import rezepte
+    sid = _shop(c, "https://shop.example.org")
+    fremd = _shop(c, "https://anderer.example.org")
+    rid = rezepte.anlegen(sid, "A", [{"aktion": "start", "url": "https://shop.example.org/p"},
+                                     {"aktion": "kaufen", "selektor": "#k", "fenster": 0, "rahmen": []}])
+    aid = c.post("/api/artikel", json={"shop_id": fremd, "url": "https://anderer.example.org/p",
+                                       "name": "Fremd"}).json()["id"]
+    r = c.post(f"/api/rezepte/{rid}/test", json={"artikel_id": aid})
+    assert r.status_code == 409, r.text
+    assert c.post(f"/api/rezepte/{rid}/test", json={"artikel_id": 99999}).status_code == 404
+    assert c.post("/api/rezepte/99999/test", json={}).status_code == 404
+    assert rid not in rezepte._lauf
+
+
+@mit_browser
+def test_testlauf_mit_gewaehltem_artikel(c, server):
+    import rezepte
+    sid = _shop(c, server)
+    schritte = [{"aktion": "start", "url": f"{server}/warenkorb.html"},
+                {"aktion": "kaufen", "fenster": 0, "rahmen": [], "selektor": "button.btn-primary",
+                 "text": "Zur Kasse", "tag": "button"}]
+    rid = rezepte.anlegen(sid, "Kurz", schritte)
+    aid = c.post("/api/artikel", json={"shop_id": sid, "url": f"{server}/warenkorb.html?artikel=7",
+                                       "name": "Gewaehlt"}).json()["id"]
+    assert c.post(f"/api/rezepte/{rid}/test", json={"artikel_id": aid}).status_code == 200
+    ende = time.time() + 60
+    while time.time() < ende:
+        lauf = c.get(f"/api/rezepte/{rid}/lauf").json()
+        if lauf["status"] != "laeuft":
+            break
+        time.sleep(0.3)
+    assert lauf["status"] == "ok", lauf
+    assert "artikel=7" in lauf["url"]
+    assert c.get(f"/api/artikel/{aid}").json()["gekauft"] == 0      # Testlauf kauft nie
+
+
 if __name__ == "__main__":
     hilfe.ausfuehren(__file__)

@@ -804,7 +804,9 @@ def rezept_loeschen(rid: int):
     return {"ok": True}
 
 
-def _artikel_url(artikel_id: Optional[int]) -> Optional[str]:
+def _artikel_url(artikel_id: Optional[int], shop_id: int) -> Optional[str]:
+    """Adresse des gewaehlten Artikels. Nur Artikel desselben Shops: das Rezept setzt dessen
+    Zugangsdaten ein, die gehoeren auf keine fremde Seite."""
     if artikel_id is None:
         return None
     import artikel
@@ -812,12 +814,19 @@ def _artikel_url(artikel_id: Optional[int]) -> Optional[str]:
         a = s.get(artikel.Artikel, artikel_id)
         if a is None:
             raise HTTPException(404, "Artikel nicht gefunden")
+        if a.shop_id != shop_id:
+            raise HTTPException(409, "Der Artikel gehoert nicht zu diesem Shop.")
         return a.url
 
 
 @router.post("/api/rezepte/{rid}/test", dependencies=[Depends(_einrichtung_fertig)])
 def rezept_testen(rid: int, d: Lauf):
-    lauf_starten(rid, kaufen=False, url=_artikel_url(d.artikel_id))
+    with models.sitzung() as s:
+        r = s.get(Rezept, rid)
+        if r is None:
+            raise HTTPException(404, "Rezept nicht gefunden")
+        shop_id = r.shop_id
+    lauf_starten(rid, kaufen=False, url=_artikel_url(d.artikel_id, shop_id))
     return {"ok": True}
 
 

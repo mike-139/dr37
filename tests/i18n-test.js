@@ -47,6 +47,8 @@ const familien = {
   "quelle.": ["neu", "ok", "signal_fehlt", "abruf_fehler"],
   "treffer.": ["wieder_verfuegbar", "kaufknopf_aktiv", "preis_unter", "preisfall"],
   "shop.": ["direkt", "browser"],
+  "kauf_status.": ["laeuft", "ausgeloest", "beendet", "fehler"],
+  "kauf_ausloeser.": ["hand", "automatik"],
 };
 const fehltFamilie = [];
 for (const [vorsatz, namen] of Object.entries(familien)) {

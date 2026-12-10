@@ -1,4 +1,4 @@
-<img src="docs/logo.svg" width="96" alt="DR-37 Logo">
+<img src="docs/logo.png" width="320" alt="DR-37 Drop Runner">
 
 # DR-37 — Drop Runner
 

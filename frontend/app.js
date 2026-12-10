@@ -85,7 +85,7 @@ document.querySelectorAll("nav button").forEach((b) => {
 function zeigeSeite(seite) {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("aktiv", b.dataset.seite === seite));
   document.querySelectorAll("main section").forEach((s) => s.classList.toggle("aktiv", s.id === seite));
-  if (seite === "protokoll") ladeProtokoll();
+  if (seite === "protokoll") { ladeProtokoll(); ladeKaeufe(); }
   if (seite === "einstellungen") ladeEinstellungen();
   if (seite === "shops") ladeShops();
   if (seite === "uebersicht") ladeUebersicht();
@@ -463,6 +463,42 @@ async function ladeProtokoll() {
     const kanaele = Object.entries(e.ergebnis || {}).map(([k, ok]) => k + ": " + (ok ? t("kanal.ok") : t("kanal.fehler"))).join(", ");
     const zustellung = e.zustellung && e.zustellung !== "ok" ? " (" + t("zustellung." + e.zustellung) + ")" : "";
     zelle(tr, (kanaele || "–") + zustellung);
+    liste.appendChild(tr);
+  });
+}
+
+/* ---------------------------------------------------------- Kaufprotokoll */
+async function ladeKaeufe() {
+  const eintraege = await api("/api/kaeufe");
+  const liste = $("kaeufeListe");
+  liste.replaceChildren();
+  if (!eintraege.length) {
+    const tr = document.createElement("tr");
+    const td = zelle(tr, t("kaeufe.leer"));
+    td.colSpan = 7; td.className = "leer";
+    liste.appendChild(tr);
+    return;
+  }
+  eintraege.forEach((k) => {
+    const tr = document.createElement("tr");
+    zelle(tr, zeitText(k.zeit));
+    zelle(tr, k.shop);
+    zelle(tr, k.name);
+    zelle(tr, preisText(k.preis));
+    zelle(tr, t("kauf_ausloeser." + k.ausloeser));
+    const status = zelle(tr, t("kauf_status." + k.status));
+    if (k.status === "fehler") status.style.color = "var(--bad)";
+    else if (k.status === "beendet" || k.status === "ausgeloest") status.style.color = "var(--ok)";
+    const details = document.createElement("span");
+    text(details, k.meldung || "");
+    if (k.url && /^https?:\/\//i.test(k.url)) {
+      const a = document.createElement("a");
+      a.href = k.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      text(a, t("kaeufe.oeffnen"));
+      if (k.meldung) details.appendChild(document.createTextNode(" · "));
+      details.appendChild(a);
+    }
+    zelle(tr, details.childNodes.length ? details : "–");
     liste.appendChild(tr);
   });
 }

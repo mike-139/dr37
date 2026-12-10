@@ -73,9 +73,29 @@ def test_nur_zeichen_aus_der_schrift():
         assert not fremd, f"{datei}: {sorted(fremd)}"
 
 
-def test_logo_im_rahmen():
+def test_logo_wird_ausgeliefert(c):
+    r = c.get("/logo.png")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+
+
+def test_kaufprotokoll_ist_verdrahtet():
     html = (FRONTEND / "index.html").read_text(encoding="utf-8")
-    assert 'rx="12" fill="#020817"' in html
+    js = (FRONTEND / "app.js").read_text(encoding="utf-8")
+    assert 'id="kaeufeListe"' in html
+    assert 'ladeKaeufe()' in js and '"/api/kaeufe"' in js
+
+
+def test_testlauf_artikelwahl_ist_verdrahtet():
+    html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    js = (FRONTEND / "rezepte.js").read_text(encoding="utf-8")
+    assert 'id="rezeptTestArtikel"' in html
+    assert 'artikel_id: Number(artikelId)' in js
+
+
+def test_logo_eingebunden():
+    html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    assert 'src="logo.png"' in html
+    assert (FRONTEND / "logo.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
 
 if __name__ == "__main__":

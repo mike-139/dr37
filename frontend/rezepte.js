@@ -34,6 +34,12 @@ async function oeffneRezepte(shop) {
   artikel.forEach((a) => {
     const o = document.createElement("option"); o.value = a.url; text(o, a.name); auswahl.appendChild(o);
   });
+  const testWahl = $("rezeptTestArtikel");
+  testWahl.replaceChildren();
+  const keiner = document.createElement("option"); keiner.value = ""; text(keiner, t("rezept.test_artikel_keiner")); testWahl.appendChild(keiner);
+  artikel.forEach((a) => {
+    const o = document.createElement("option"); o.value = String(a.id); text(o, a.name); testWahl.appendChild(o);
+  });
   $("rezeptStartUrl").value = artikel.length ? artikel[0].url : shop.basis_url;
   await zeichneRezepte();
   $("rezepteDialog").showModal();
@@ -208,7 +214,8 @@ async function starteLauf(r) {
   const voll = await api(`/api/rezepte/${r.id}`);
   const warenkorb = voll.schritte[voll.schritte.length - 1].aktion === "warenkorb";
   try {
-    await api(`/api/rezepte/${r.id}/test`, { method: "POST", body: {} });
+    const artikelId = $("rezeptTestArtikel").value;
+    await api(`/api/rezepte/${r.id}/test`, { method: "POST", body: artikelId ? { artikel_id: Number(artikelId) } : {} });
   } catch (e) { text($("rezepteFehler"), e.message); return; }
   text($("laufTitel"), t(warenkorb ? "rezept.ausprobieren" : "rezept.testlauf") + ": " + r.name);
   text($("laufFehler"), "");
