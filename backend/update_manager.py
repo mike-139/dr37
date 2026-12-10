@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 
 import config
 import konto
@@ -232,7 +232,8 @@ async def hochladen(paket: UploadFile = File(...), signatur: UploadFile = File(N
 
 
 @router.post("/api/update/einspielen")
-def einspielen_route():
+def einspielen_route(request: Request):
+    konto.protokoll("Update eingespielt", konto._quelle(request))
     return _fehler(einspielen)
 
 

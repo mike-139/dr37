@@ -24,7 +24,7 @@ from datetime import datetime, time as dtime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import ForeignKey, Integer, Numeric, String, Text, func, select
 from sqlalchemy.orm import Mapped, mapped_column
@@ -239,9 +239,11 @@ class KaufEinstellungen(BaseModel):
 
 
 @router.post("/api/artikel/{aid}/kaufen", dependencies=[Depends(_einrichtung_fertig)])
-def kaufen_von_hand(aid: int, d: KaufAuftrag):
+def kaufen_von_hand(aid: int, d: KaufAuftrag, request: Request):
     if not d.bestaetigt:
         raise HTTPException(422, "Kauf muss bestätigt werden.")
+    import konto
+    konto.protokoll("Kauf von Hand ausgeloest", konto._quelle(request), artikel=aid)
     try:
         return {"id": starten(aid, "hand")}
     except Kaufsperre as e:

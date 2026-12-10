@@ -12,6 +12,8 @@ from typing import Optional
 
 import httpx
 
+import netzschutz
+
 KOPFZEILEN = {
     "User-Agent": ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
                    "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"),
@@ -31,11 +33,20 @@ class Abrufergebnis:
     fehler: Optional[str]
 
 
+def _anfrage_pruefen(anfrage: httpx.Request) -> None:
+    """Gilt auch fuer jede Weiterleitung."""
+    netzschutz.ziel_pruefen(str(anfrage.url))
+
+
 def _direkt(url: str) -> Abrufergebnis:
     try:
+        netzschutz.ziel_pruefen(url)
         with httpx.Client(headers=KOPFZEILEN, timeout=ZEITLIMIT, follow_redirects=True,
-                          transport=_transport) as c:
+                          transport=_transport,
+                          event_hooks={"request": [_anfrage_pruefen]}) as c:
             r = c.get(url)
+    except netzschutz.ZielGesperrt as e:
+        return Abrufergebnis(0, None, f"Gesperrt: {e}")
     except httpx.HTTPError as e:
         return Abrufergebnis(0, None, f"{type(e).__name__}: {e}")
     if r.status_code >= 400:
@@ -58,8 +69,11 @@ def _browser(url: str) -> Abrufergebnis:
             with sync_playwright() as p:
                 b = p.chromium.launch(headless=True)
                 try:
-                    seite = b.new_page(user_agent=KOPFZEILEN["User-Agent"],
-                                       locale="de-DE")
+                    netzschutz.ziel_pruefen(url)
+                    kontext = b.new_context(user_agent=KOPFZEILEN["User-Agent"],
+                                            locale="de-DE")
+                    netzschutz.browser_sperre_setzen(kontext)
+                    seite = kontext.new_page()
                     antwort = seite.goto(url, timeout=ZEITLIMIT * 1000,
                                          wait_until="networkidle")
                     status = antwort.status if antwort else 0
@@ -68,6 +82,8 @@ def _browser(url: str) -> Abrufergebnis:
                     return Abrufergebnis(status, seite.content(), None)
                 finally:
                     b.close()
+        except netzschutz.ZielGesperrt as e:
+            return Abrufergebnis(0, None, f"Gesperrt: {e}")
         except Exception as e:  # noqa: BLE001  jeder Browserfehler ist ein Abruffehler
             return Abrufergebnis(0, None, f"Browser: {type(e).__name__}")
 

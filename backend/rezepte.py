@@ -158,9 +158,12 @@ class _Browser:
 
     def kontext(self):
         import abruf
-        return self.starten().new_context(viewport={"width": BREITE, "height": HOEHE},
-                                          locale="de-DE",
-                                          user_agent=abruf.KOPFZEILEN["User-Agent"])
+        import netzschutz
+        k = self.starten().new_context(viewport={"width": BREITE, "height": HOEHE},
+                                       locale="de-DE",
+                                       user_agent=abruf.KOPFZEILEN["User-Agent"])
+        netzschutz.browser_sperre_setzen(k)
+        return k
 
 
 _browser = _Browser()
@@ -589,6 +592,26 @@ def _abspielen_und_melden(rid, shop_id, schritte, url, kaufen, fertig, nach_klic
             log.exception("Rueckmeldung nach dem Lauf fehlgeschlagen")
 
 
+def _lauf_ziel_pruefen(shop_id: int, schritte: list, url: Optional[str]) -> None:
+    """Jedes Ziel eines Laufs muss zum Shop gehoeren und oeffentlich erreichbar sein."""
+    import netzschutz
+    import shops
+    with models.sitzung() as s:
+        shop = s.get(shops.Shop, shop_id)
+        basis = shop.basis_url if shop is not None else None
+    if basis is None:
+        raise HTTPException(404, "Shop nicht gefunden")
+    ziele = [url] if url else []
+    ziele += [x.get("url") for x in schritte if x.get("aktion") == "start" and x.get("url")]
+    for z in ziele:
+        if not netzschutz.gleicher_host(z, basis):
+            raise HTTPException(409, "Die Adresse gehoert nicht zu diesem Shop.")
+        try:
+            netzschutz.ziel_pruefen(z)
+        except netzschutz.ZielGesperrt as e:
+            raise HTTPException(409, str(e)) from None
+
+
 def lauf_starten(rid: int, kaufen: bool, url: Optional[str] = None, fertig=None, nach_klick=None) -> None:
     if any(x["status"] == "laeuft" for x in _lauf.values()):
         raise HTTPException(409, "Es laeuft schon ein Rezept.")
@@ -599,6 +622,7 @@ def lauf_starten(rid: int, kaufen: bool, url: Optional[str] = None, fertig=None,
         if r is None:
             raise HTTPException(404, "Rezept nicht gefunden")
         schritte, shop_id = json.loads(r.schritte), r.shop_id
+    _lauf_ziel_pruefen(shop_id, schritte, url)
     if kaufen and ziel(schritte) != "kaufen":
         raise HTTPException(409, "Dieses Rezept fuellt nur den Warenkorb.")
     _lauf[rid] = {"status": "laeuft", "kaufen": kaufen, "schritt": 0, "bilder": [], "url": "",
@@ -662,11 +686,20 @@ class Lauf(BaseModel):
 def aufnahme_starten(sid: int, d: Start):
     global _aufnahme
     import shops
+    import netzschutz
     if not re.match(r"^https?://", d.url):
         raise HTTPException(422, "Adresse muss mit https:// beginnen")
     with models.sitzung() as s:
-        if s.get(shops.Shop, sid) is None:
+        shop = s.get(shops.Shop, sid)
+        if shop is None:
             raise HTTPException(404, "Shop nicht gefunden")
+        basis = shop.basis_url
+    if not netzschutz.gleicher_host(d.url, basis):
+        raise HTTPException(422, "Die Adresse muss zum Shop gehoeren.")
+    try:
+        netzschutz.ziel_pruefen(d.url)
+    except netzschutz.ZielGesperrt as e:
+        raise HTTPException(422, str(e)) from None
     if any(x["status"] == "laeuft" for x in _lauf.values()):
         raise HTTPException(409, "Es laeuft gerade ein Rezept.")
     aufnahme_beenden()

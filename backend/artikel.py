@@ -57,9 +57,8 @@ class ArtikelDaten(BaseModel):
     @field_validator("url")
     @classmethod
     def _nur_http(cls, v: str) -> str:
-        if not v.startswith(("https://", "http://")):
-            raise ValueError("Adresse muss mit https:// beginnen")
-        return v
+        import netzschutz
+        return netzschutz.adresse_formal_pruefen(v)
 
 
 class Reaktivieren(BaseModel):
@@ -87,8 +86,12 @@ router = APIRouter(dependencies=[Depends(konto.angemeldet)])
 
 
 def _pruefen(s, d: ArtikelDaten) -> None:
-    if s.get(shops.Shop, d.shop_id) is None:
+    shop = s.get(shops.Shop, d.shop_id)
+    if shop is None:
         raise HTTPException(404, "Shop nicht gefunden")
+    import netzschutz
+    if not netzschutz.gleicher_host(d.url, shop.basis_url):
+        raise HTTPException(422, "Die Artikeladresse muss zum Shop gehoeren.")
     if d.modus == "warenkorb":
         import rezepte
         if rezepte.warenkorb_rezept(d.shop_id) is None:

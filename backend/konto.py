@@ -9,17 +9,25 @@ Ablauf:
   /api/konto/totp/...    zweiten Faktor einrichten oder abschalten.
 
 Passwort: scrypt. TOTP-Geheimnis im Tresor.
-Drosselung: 5 Fehlversuche je Absender in 15 Minuten, danach 429.
+Drosselung: 5 Fehlversuche je Absender in 15 Minuten, danach 429; dazu
+20 Fehlversuche insgesamt (kontoweit), damit viele Absender zusammen nicht
+unbegrenzt raten koennen. Die Zaehlung steht in der Datenbank und
+ueberlebt einen Neustart.
+Sitzung: 60 Minuten Leerlauf, 12 Stunden insgesamt; bei HTTPS mit dem
+Cookie-Praefix __Host-.
 """
 import hashlib
 import json
+import logging
+import re
 import secrets
+import sys
 from datetime import timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import Boolean, Integer, String, Text, delete, select
+from sqlalchemy import Boolean, Integer, String, Text, delete, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 import models
@@ -29,13 +37,39 @@ import tresor
 from utctime import UTCDateTime, utcnow
 
 COOKIE = "dr37_sitzung"
+COOKIE_HTTPS = "__Host-dr37_sitzung"
 SITZUNG_DAUER = timedelta(hours=12)
+LEERLAUF = timedelta(minutes=60)
+AKTIVITAET_ALLE = timedelta(seconds=60)
 VORGANG_DAUER = timedelta(minutes=5)
 MAX_FEHL = 5
+MAX_FEHL_KONTO = 20
 FENSTER = timedelta(minutes=15)
+MIN_LAENGE = 12
 
-SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 5
+# scrypt nach OWASP: N=2^17, r=8, p=1 (rund 128 MiB je Pruefung).
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 17, 8, 1
 SCRYPT_MAXMEM = 256 * 1024 * 1024
+
+# Sicherheitsprotokoll: eigene Zeilen im Journal (stderr des Dienstes).
+sicherheit = logging.getLogger("dr37.sicherheit")
+if not sicherheit.handlers:
+    _h = logging.StreamHandler(sys.stderr)
+    _h.setFormatter(logging.Formatter("SICHERHEIT %(message)s"))
+    sicherheit.addHandler(_h)
+    sicherheit.setLevel(logging.INFO)
+    sicherheit.propagate = False
+
+
+def protokoll(ereignis: str, quelle: str = "", **zusatz) -> None:
+    """Eine Zeile je Ereignis. Nie Passwoerter oder Codes; Steuerzeichen werden entfernt."""
+    def sauber(x) -> str:
+        return re.sub(r"[^\x20-\x7e]", "?", str(x))[:120]
+    teile = [sauber(ereignis)]
+    if quelle:
+        teile.append(f"von={sauber(quelle)}")
+    teile += [f"{sauber(k)}={sauber(v)}" for k, v in zusatz.items()]
+    sicherheit.info(" ".join(teile))
 
 
 class Konto(models.Basis):
@@ -53,6 +87,14 @@ class Sitzung(models.Basis):
     __tablename__ = "sitzung"
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     ablauf = mapped_column(UTCDateTime, nullable=False)
+    zuletzt = mapped_column(UTCDateTime, nullable=True)
+
+
+class Anmeldefehler(models.Basis):
+    __tablename__ = "anmeldefehler"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    zeit = mapped_column(UTCDateTime, nullable=False, index=True)
+    quelle: Mapped[str] = mapped_column(String(64), index=True)
 
 
 # ----------------------------------------------------------------------
@@ -79,7 +121,22 @@ def passwort_passt(passwort: str, gespeichert: str) -> bool:
 
 # Vergleichswert fuer unbekannte Benutzernamen: dieselbe Rechenzeit wie
 # bei einem echten Konto, damit die Antwortzeit nichts verraet.
-_ATTRAPPE = passwort_hash(secrets.token_hex(16))
+_attrappe_wert: Optional[str] = None
+
+
+def _attrappe() -> str:
+    global _attrappe_wert
+    if _attrappe_wert is None:
+        _attrappe_wert = passwort_hash(secrets.token_hex(16))
+    return _attrappe_wert
+
+
+def hash_veraltet(gespeichert: str) -> bool:
+    try:
+        art, n, r, p, _salt, _h = gespeichert.split("$")
+        return art == "scrypt" and (int(n), int(r), int(p)) != (SCRYPT_N, SCRYPT_R, SCRYPT_P)
+    except ValueError:
+        return False
 
 
 # ----------------------------------------------------------------------
@@ -87,6 +144,8 @@ _ATTRAPPE = passwort_hash(secrets.token_hex(16))
 # ----------------------------------------------------------------------
 def anlegen(benutzer: str, passwort: str) -> None:
     """Legt das Konto an oder setzt Benutzer und Passwort neu. TOTP bleibt."""
+    if len(passwort) < MIN_LAENGE:
+        raise ValueError(f"Das Passwort muss mindestens {MIN_LAENGE} Zeichen haben.")
     with models.sitzung() as s:
         k = s.scalars(select(Konto)).first()
         if k is None:
@@ -110,6 +169,7 @@ def erstes_konto(benutzer: str = "admin") -> Optional[str]:
 def zuruecksetzen() -> None:
     with models.sitzung() as s:
         s.execute(delete(Sitzung))
+        s.execute(delete(Anmeldefehler))
         s.execute(delete(Konto))
         s.commit()
     _VORGAENGE.clear()
@@ -118,25 +178,42 @@ def zuruecksetzen() -> None:
 # ----------------------------------------------------------------------
 # Drosselung
 # ----------------------------------------------------------------------
-_FEHL: dict[str, list] = {}
+KONTOWEIT = "*konto*"
 
 
 def drossel_leeren() -> None:
-    _FEHL.clear()
+    with models.sitzung() as s:
+        s.execute(delete(Anmeldefehler))
+        s.commit()
 
 
 def _gesperrt(quelle: str) -> bool:
+    grenze = utcnow() - FENSTER
+    with models.sitzung() as s:
+        s.execute(delete(Anmeldefehler).where(Anmeldefehler.zeit < grenze))
+        s.commit()
+        je = s.scalar(select(func.count()).select_from(Anmeldefehler)
+                      .where(Anmeldefehler.quelle == quelle[:64])) or 0
+        gesamt = s.scalar(select(func.count()).select_from(Anmeldefehler)
+                          .where(Anmeldefehler.quelle == KONTOWEIT)) or 0
+    return je >= MAX_FEHL or gesamt >= MAX_FEHL_KONTO
+
+
+def _fehlversuch(quelle: str, was: str = "Anmeldung") -> None:
     jetzt = utcnow()
-    liste = [t for t in _FEHL.get(quelle, []) if jetzt - t < FENSTER]
-    if liste:
-        _FEHL[quelle] = liste
-    else:
-        _FEHL.pop(quelle, None)
-    return len(liste) >= MAX_FEHL
+    with models.sitzung() as s:
+        s.add(Anmeldefehler(zeit=jetzt, quelle=quelle[:64]))
+        s.add(Anmeldefehler(zeit=jetzt, quelle=KONTOWEIT))
+        s.commit()
+    protokoll(f"{was} fehlgeschlagen", quelle)
 
 
-def _fehlversuch(quelle: str) -> None:
-    _FEHL.setdefault(quelle, []).append(utcnow())
+def _drossel_pruefen(request) -> str:
+    quelle = _quelle(request)
+    if _gesperrt(quelle):
+        protokoll("Anmeldung gedrosselt", quelle)
+        raise HTTPException(429, "zu viele Fehlversuche")
+    return quelle
 
 
 def _quelle(request) -> str:
@@ -186,25 +263,55 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _sitzung_setzen(request: Request, antwort: Response) -> None:
+def _cookie_aus(request: Request) -> Optional[str]:
+    return request.cookies.get(COOKIE_HTTPS) or request.cookies.get(COOKIE)
+
+
+def _sitzung_setzen(request: Request, antwort: Response, quelle: str = "") -> None:
     token = secrets.token_urlsafe(32)
+    jetzt = utcnow()
     with models.sitzung() as s:
-        s.add(Sitzung(token_hash=_hash(token), ablauf=utcnow() + SITZUNG_DAUER))
+        s.execute(delete(Sitzung).where(Sitzung.ablauf < jetzt))
+        s.add(Sitzung(token_hash=_hash(token), ablauf=jetzt + SITZUNG_DAUER, zuletzt=jetzt))
         s.commit()
     import zugang
     https = zugang.ist_https(request)
-    antwort.set_cookie(COOKIE, token, httponly=True, samesite="strict", secure=https,
+    # __Host-: nur ueber HTTPS, ohne Domain, Pfad "/" - laesst sich nicht von Nachbar-Subdomains setzen.
+    antwort.set_cookie(COOKIE_HTTPS if https else COOKIE, token, httponly=True,
+                       samesite="strict", secure=https,
                        max_age=int(SITZUNG_DAUER.total_seconds()), path="/")
+    protokoll("Anmeldung erfolgreich", quelle or _quelle(request))
 
 
-def angemeldet(dr37_sitzung: Optional[str] = Cookie(default=None)) -> str:
-    """Abhaengigkeit fuer jede geschuetzte Route. Gibt den Benutzernamen zurueck."""
-    if not dr37_sitzung:
-        raise HTTPException(401, "nicht angemeldet")
+def _andere_sitzungen_beenden(request: Request) -> None:
+    """Nach einer Aenderung am zweiten Faktor: alle Sitzungen ausser der eigenen beenden."""
+    eigene = _cookie_aus(request)
     with models.sitzung() as s:
-        sz = s.get(Sitzung, _hash(dr37_sitzung))
-        if sz is None or sz.ablauf < utcnow():
+        q = delete(Sitzung)
+        if eigene:
+            q = q.where(Sitzung.token_hash != _hash(eigene))
+        s.execute(q)
+        s.commit()
+
+
+def angemeldet(request: Request) -> str:
+    """Abhaengigkeit fuer jede geschuetzte Route. Gibt den Benutzernamen zurueck."""
+    token = _cookie_aus(request)
+    if not token:
+        raise HTTPException(401, "nicht angemeldet")
+    jetzt = utcnow()
+    with models.sitzung() as s:
+        sz = s.get(Sitzung, _hash(token))
+        if sz is None or sz.ablauf < jetzt:
             raise HTTPException(401, "nicht angemeldet")
+        zuletzt = sz.zuletzt
+        if zuletzt is not None and jetzt - zuletzt > LEERLAUF:
+            s.delete(sz)
+            s.commit()
+            raise HTTPException(401, "nicht angemeldet")
+        if zuletzt is None or jetzt - zuletzt > AKTIVITAET_ALLE:
+            sz.zuletzt = jetzt
+            s.commit()
         k = s.scalars(select(Konto)).first()
         return k.benutzer if k else ""
 
@@ -227,32 +334,33 @@ class CodeDaten(BaseModel):
 
 @router.post("/api/login")
 def login(daten: LoginDaten, request: Request, antwort: Response):
-    quelle = _quelle(request)
-    if _gesperrt(quelle):
-        raise HTTPException(429, "zu viele Fehlversuche")
+    quelle = _drossel_pruefen(request)
     with models.sitzung() as s:
         k = s.scalars(select(Konto)).first()
-    if k is None or k.benutzer != daten.benutzer:
-        passwort_passt(daten.passwort, _ATTRAPPE)
+    if k is None or not secrets.compare_digest(k.benutzer.encode(), daten.benutzer.encode()):
+        passwort_passt(daten.passwort, _attrappe())
         _fehlversuch(quelle)
         raise HTTPException(401, "Benutzer oder Passwort falsch")
     if not passwort_passt(daten.passwort, k.passwort):
         _fehlversuch(quelle)
         raise HTTPException(401, "Benutzer oder Passwort falsch")
+    if hash_veraltet(k.passwort):
+        with models.sitzung() as s:
+            k2 = s.scalars(select(Konto)).first()
+            k2.passwort = passwort_hash(daten.passwort)
+            s.commit()
     if not k.totp_aktiv:
         # Ohne zweiten Faktor gleich angemeldet. Eingerichtet wird er in den
         # Einstellungen; Shops und Artikel bleiben bis dahin gesperrt
         # (einrichtung.py).
-        _sitzung_setzen(request, antwort)
+        _sitzung_setzen(request, antwort, quelle)
         return {"schritt": "fertig"}
     return {"schritt": "code", "vorgang": _vorgang_neu({})}
 
 
 @router.post("/api/login/code")
 def login_code(daten: CodeDaten, request: Request, antwort: Response):
-    quelle = _quelle(request)
-    if _gesperrt(quelle):
-        raise HTTPException(429, "zu viele Fehlversuche")
+    quelle = _drossel_pruefen(request)
     v = _vorgang_holen(daten.vorgang)
     if v is None:
         _fehlversuch(quelle)
@@ -267,7 +375,7 @@ def login_code(daten: CodeDaten, request: Request, antwort: Response):
         if schritt is not None and schritt > k.totp_letzter_schritt:
             k.totp_letzter_schritt = schritt
             s.commit()
-            _sitzung_setzen(request, antwort)
+            _sitzung_setzen(request, antwort, quelle)
             return {"ok": True}
         hashes = json.loads(k.rettung or "[]")
         treffer = totp.rettung_passt(daten.code, hashes)
@@ -275,19 +383,23 @@ def login_code(daten: CodeDaten, request: Request, antwort: Response):
             hashes.remove(treffer)
             k.rettung = json.dumps(hashes)
             s.commit()
-            _sitzung_setzen(request, antwort)
+            protokoll("Rettungscode verbraucht", quelle, uebrig=len(hashes))
+            _sitzung_setzen(request, antwort, quelle)
             return {"ok": True, "rettungscodes_uebrig": len(hashes)}
     _fehlversuch(quelle)
     raise HTTPException(401, "Code falsch")
 
 
 @router.post("/api/logout")
-def logout(antwort: Response, dr37_sitzung: Optional[str] = Cookie(default=None)):
-    if dr37_sitzung:
+def logout(request: Request, antwort: Response):
+    token = _cookie_aus(request)
+    if token:
         with models.sitzung() as s:
-            s.execute(delete(Sitzung).where(Sitzung.token_hash == _hash(dr37_sitzung)))
+            s.execute(delete(Sitzung).where(Sitzung.token_hash == _hash(token)))
             s.commit()
+        protokoll("Abmeldung", _quelle(request))
     antwort.delete_cookie(COOKIE, path="/")
+    antwort.delete_cookie(COOKIE_HTTPS, path="/", secure=True)
     return {"ok": True}
 
 
@@ -335,7 +447,8 @@ def totp_start(benutzer: str = Depends(angemeldet)):
 
 
 @router.post("/api/konto/totp/bestaetigen")
-def totp_bestaetigen(daten: TotpBestaetigen, benutzer: str = Depends(angemeldet)):
+def totp_bestaetigen(daten: TotpBestaetigen, request: Request, benutzer: str = Depends(angemeldet)):
+    quelle = _drossel_pruefen(request)
     _nicht_schon_aktiv()
     v = _VORGAENGE.get(daten.vorgang)
     if v is None or "einrichten" not in v or v["ablauf"] < utcnow():
@@ -343,6 +456,7 @@ def totp_bestaetigen(daten: TotpBestaetigen, benutzer: str = Depends(angemeldet)
     schritt = totp.passt(v["einrichten"], daten.code)
     if schritt is None:
         # Vorgang bleibt bestehen: Tippfehler oder Uhrzeit, neu versuchen.
+        _fehlversuch(quelle, "Zwei-Faktor-Einrichtung")
         raise HTTPException(400, "Code falsch")
     _VORGAENGE.pop(daten.vorgang, None)
     codes = totp.rettungscodes()
@@ -352,11 +466,14 @@ def totp_bestaetigen(daten: TotpBestaetigen, benutzer: str = Depends(angemeldet)
         k.totp_aktiv, k.totp_letzter_schritt = True, schritt
         k.rettung = json.dumps([totp.rettung_hash(c) for c in codes])
         s.commit()
+    protokoll("Zwei-Faktor-Anmeldung eingerichtet", quelle)
+    _andere_sitzungen_beenden(request)
     return {"ok": True, "rettungscodes": codes}
 
 
 @router.post("/api/konto/totp/aus")
-def totp_aus(daten: TotpAus, benutzer: str = Depends(angemeldet)):
+def totp_aus(daten: TotpAus, request: Request, benutzer: str = Depends(angemeldet)):
+    quelle = _drossel_pruefen(request)
     with models.sitzung() as s:
         k = s.scalars(select(Konto)).first()
         if not k.totp_aktiv:
@@ -364,7 +481,10 @@ def totp_aus(daten: TotpAus, benutzer: str = Depends(angemeldet)):
         ok = passwort_passt(daten.passwort, k.passwort)
         schritt = totp.passt(tresor.entschluesseln(k.totp_geheim), daten.code) if ok else None
         if schritt is None or schritt <= k.totp_letzter_schritt:
+            _fehlversuch(quelle, "Zwei-Faktor abschalten")
             raise HTTPException(400, "Passwort oder Code falsch")
         k.totp_aktiv, k.totp_geheim, k.rettung = False, None, "[]"
         s.commit()
+    protokoll("Zwei-Faktor-Anmeldung abgeschaltet", quelle)
+    _andere_sitzungen_beenden(request)
     return {"ok": True}

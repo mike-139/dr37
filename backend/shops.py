@@ -63,9 +63,8 @@ class ShopDaten(BaseModel):
     @field_validator("basis_url")
     @classmethod
     def _nur_http(cls, v: str) -> str:
-        if not v.startswith(("https://", "http://")):
-            raise ValueError("Adresse muss mit https:// beginnen")
-        return v
+        import netzschutz
+        return netzschutz.adresse_formal_pruefen(v)
 
     @field_validator("agb_bestaetigt")
     @classmethod
