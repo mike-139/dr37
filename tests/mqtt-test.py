@@ -183,8 +183,6 @@ def test_geraetename_mit_shop_ueber_api():
         mqtt.verbindung.senden = alt
 
 
-if __name__ == "__main__":
-    hilfe.ausfuehren(__file__)
 
 
 def _ca_pem() -> str:
@@ -232,3 +230,7 @@ def test_tls_einstellungen_und_eigene_ca():
         assert c.put("/api/einstellungen/mqtt", json={**basis, "ca_pem": ""}).status_code == 200
         assert c.get("/api/einstellungen/mqtt").json()["ca_hinterlegt"] is False
         assert c.put("/api/einstellungen/mqtt", json={"host": "", "port": 1883}).status_code == 200
+
+
+if __name__ == "__main__":
+    hilfe.ausfuehren(__file__)

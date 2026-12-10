@@ -1,4 +1,4 @@
-<img src="docs/logo.png" width="320" alt="DR-37 Drop Runner">
+<img src="docs/logo.png" width="200" alt="DR-37">
 
 # DR-37 — Drop Runner
 
@@ -38,6 +38,11 @@ Abschnitte 15 und 16 der Lizenz.
 automatisierte Zugriffe oder Bestellungen. Ob du DR-37 bei einem Shop
 einsetzen darfst, prüfst du selbst. DR-37 bringt keine Shops mit und nennt
 keine.
+
+**Du musst die AGB der Shops einhalten.** Beim Anlegen eines Shops musst du
+bestätigen, dass du dessen AGB und Nutzungsbedingungen gelesen hast und selbst
+dafür verantwortlich bist, sie einzuhalten. Ohne diesen Haken speichert DR-37
+den Shop nicht.
 
 **Sicherheitsprüfungen werden nicht umgangen.** Zeigt ein Shop oder
 Zahlungsdienst eine Prüfung (Bilderrätsel o. Ä.), bricht der Ablauf ab und
@@ -85,6 +90,10 @@ bash /opt/dr37/setup.sh
 Das Skript installiert Python, Chromium und den Dienst, legt den
 Schlüssel an und gibt das Startpasswort für `admin` **einmal** aus.
 
+Wer den Dienst nur über einen Reverse Proxy auf demselben Rechner
+erreichbar machen will: `DR37_HOST=127.0.0.1 bash /opt/dr37/setup.sh`.
+Ohne Angabe bindet DR-37 an alle Adressen.
+
 ### 3. Reverse Proxy (NPM)
 
 Neuer Proxy Host in Nginx Proxy Manager:
@@ -94,6 +103,10 @@ Neuer Proxy Host in Nginx Proxy Manager:
 | Domain | die gewünschte Adresse |
 | Forward | `http://<IP der VM>:8090` |
 | SSL | Zertifikat anfordern, *Force SSL* an |
+
+Port 8090 sollte nur für den Reverse Proxy erreichbar sein (Firewall der VM
+oder des Netzes). Das Betriebssystem der VM hältst du selbst aktuell
+(`apt update && apt upgrade`); DR-37 kümmert sich nur um sich selbst.
 
 ### 4. Zugang und zweiter Faktor
 
@@ -143,6 +156,27 @@ Pakete auf dem Server ausdruecklich erlauben:
 
 Ein aelteres Paket wird abgewiesen. Gewollt zurueckstufen geht nur mit
 einer einmaligen Freigabe auf dem Server: `touch /opt/dr37/state/allow_downgrade`.
+
+## Sicherheit
+
+* Alle Abrufe laufen nur zu öffentlichen Adressen. Router, NAS, Home Assistant
+  und andere Geräte im Heimnetz sind für DR-37 gesperrt (auch über
+  Weiterleitungen und im Browser). Artikeladressen müssen zum Rechnernamen des
+  Shops passen, Adressen müssen mit `https://` beginnen.
+* Anmeldung: Passwort mindestens 12 Zeichen, gedrosselte Fehlversuche (auch
+  nach einem Neustart), Sitzungen enden nach 60 Minuten Leerlauf. Anmeldungen,
+  Fehlversuche, Updates und Käufe von Hand stehen im Journal:
+  `journalctl -u dr37-backend | grep SICHERHEIT`.
+* Zugangsdaten liegen verschlüsselt in der Datenbank; der Schlüssel
+  `/opt/dr37/data/secret.key` gehört in ein eigenes Backup. Ohne ihn sind die
+  gespeicherten Zugangsdaten nicht lesbar.
+* Abhängigkeiten haben feste Versionen mit Prüfsummen und werden in CI auf
+  bekannte Schwachstellen geprüft.
+* **Chromium** kommt mit Playwright und führt fremde Seiten aus. Unter
+  *Einstellungen → Bausteine* siehst du die Version; ist Chrome inzwischen
+  neuer, erscheint dort ein Hinweis. Neuere Browser-Versionen kommen mit
+  einem DR-37-Update.
+* Meldung von Schwachstellen: siehe [SECURITY.md](SECURITY.md).
 
 ## Datensicherung
 

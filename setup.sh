@@ -15,6 +15,10 @@ set -euo pipefail
 
 BASE="${DR37_BASE:-/opt/dr37}"
 PORT="${DR37_PORT:-8090}"
+# Adresse, an die der Dienst bindet. 0.0.0.0 = im ganzen LAN erreichbar. Mit einem
+# Reverse Proxy auf demselben Rechner reicht DR37_HOST=127.0.0.1; sonst die Adresse
+# der VM, und Port $PORT per Firewall nur fuer den Proxy freigeben.
+HOST="${DR37_HOST:-0.0.0.0}"
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Bitte als root ausfuehren."
@@ -51,7 +55,7 @@ mkdir -p "$BASE"/{data,data/update,update_backups,state,db_backups}
 # ---------------------------------------------------------------------
 echo ">>> Virtualenv"
 [ -d "$BASE/venv" ] || python3 -m venv "$BASE/venv"
-"$BASE/venv/bin/pip" install -q --upgrade pip
+# Abhaengigkeiten mit festen Versionen und Pruefsummen (backend/requirements.txt).
 "$BASE/venv/bin/pip" install -q -r "$BASE/backend/requirements.txt"
 
 # Chromium fuer Shops, die ihre Seiten erst per JavaScript fuellen. Liegt
@@ -130,7 +134,7 @@ EnvironmentFile=/etc/dr37/backend.env
 Environment="DR37_DB=sqlite:///$BASE/data/dr37.db"
 Environment="DR37_DATA=$BASE/data"
 Environment="PLAYWRIGHT_BROWSERS_PATH=$BASE/browser"
-ExecStart=$BASE/venv/bin/uvicorn main:app --host 0.0.0.0 --port $PORT --no-proxy-headers
+ExecStart=$BASE/venv/bin/uvicorn main:app --host $HOST --port $PORT --no-proxy-headers
 Restart=always
 RestartSec=10
 # DR-37 kann sich eine VM mit anderen Diensten teilen. Chromium darf sie
@@ -149,6 +153,26 @@ ProtectControlGroups=true
 
 [Install]
 WantedBy=multi-user.target
+EOF
+
+# Zusaetzliche Haertung als eigene Datei: bei einem Problem einfach loeschen
+# (rm -r /etc/systemd/system/dr37-backend.service.d; systemctl daemon-reload;
+# systemctl restart dr37-backend). Bewusst nicht gesetzt: SystemCallFilter,
+# RestrictNamespaces, PrivateDevices - die Chromium-Sandbox braucht sie.
+mkdir -p /etc/systemd/system/dr37-backend.service.d
+cat > /etc/systemd/system/dr37-backend.service.d/haertung.conf <<EOF
+[Service]
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RemoveIPC=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
 EOF
 
 systemctl daemon-reload
@@ -178,6 +202,20 @@ RestartSec=15
 
 [Install]
 WantedBy=multi-user.target
+EOF
+  mkdir -p /etc/systemd/system/dr37-watcher.service.d
+  cat > /etc/systemd/system/dr37-watcher.service.d/haertung.conf <<EOF
+[Service]
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
 EOF
   systemctl daemon-reload
   systemctl enable --now dr37-watcher
@@ -215,7 +253,7 @@ else
   echo "     journalctl -u dr37-backend -n 40 --no-pager"
 fi
 IP=$(hostname -I | awk '{print $1}')
-echo " Im LAN:      http://$IP:$PORT"
+echo " Im LAN:      http://$IP:$PORT   (gebunden an $HOST)"
 echo " Von aussen nur ueber den Reverse Proxy (HTTPS)."
 echo
 echo " Vor dem ersten Shop unter Einstellungen erledigen:"

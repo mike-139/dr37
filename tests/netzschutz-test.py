@@ -122,3 +122,7 @@ def test_artikel_muss_zum_shop_passen(c):
     aendern = c.put(f"/api/artikel/{ok.json()['id']}",
                     json={"shop_id": sid, "url": "https://evil.example.net/p/1", "name": "A"})
     assert aendern.status_code == 422
+
+
+if __name__ == "__main__":
+    hilfe.ausfuehren(__file__)

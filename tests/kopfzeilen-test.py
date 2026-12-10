@@ -51,3 +51,7 @@ def test_aus_klasse_statt_display_none():
     assert ".aus{display:none" in css.replace(" ", "")
     for js in ("app.js", "verlauf.js"):
         assert "style.display" not in (FRONTEND / js).read_text(), js
+
+
+if __name__ == "__main__":
+    hilfe.ausfuehren(__file__)

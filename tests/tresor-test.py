@@ -38,8 +38,6 @@ def test_ohne_schluessel_kein_klartext(monkeypatch):
         tresor.verschluesseln("abc")
 
 
-if __name__ == "__main__":
-    hilfe.ausfuehren(__file__)
 
 
 def test_neues_format_hat_praefix_und_anderen_schluessel():
@@ -66,3 +64,7 @@ def test_manipuliertes_praefix():
         tresor.entschluesseln("v2:" + g[3:][:-4] + "AAAA")
     with pytest.raises(tresor.TresorFehler):
         tresor.entschluesseln(g[3:])      # v2-Token ohne Praefix = altes Verfahren, falscher Schluessel
+
+
+if __name__ == "__main__":
+    hilfe.ausfuehren(__file__)

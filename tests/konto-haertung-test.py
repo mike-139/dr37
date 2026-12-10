@@ -175,3 +175,7 @@ def test_totp_aenderung_beendet_andere_sitzungen():
             assert c1.get("/api/ich").status_code == 200       # eigene Sitzung bleibt
             assert c2.get("/api/ich").status_code == 401       # fremde ist beendet
         einstellungen.schreiben(zugang.PROXY, [])
+
+
+if __name__ == "__main__":
+    hilfe.ausfuehren(__file__)

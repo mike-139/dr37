@@ -1,0 +1,13 @@
+# Meldet neue Versionen der Abhaengigkeiten und der GitHub Actions als Pull Request.
+# Die Abhaengigkeiten stehen mit Pruefsummen in backend/requirements.txt (erzeugt aus
+# requirements.in mit pip-compile --generate-hashes); Dependabot aktualisiert beide.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

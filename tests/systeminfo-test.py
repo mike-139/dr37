@@ -74,3 +74,7 @@ def test_endpunkt_braucht_anmeldung_und_liefert_hinweis(monkeypatch):
         d = c.get("/api/system").json()
     assert d["chromium_veraltet"] is True and d["chrome_stable"] == "999.0.0.1"
     assert d["dr37"] and d["playwright"]
+
+
+if __name__ == "__main__":
+    hilfe.ausfuehren(__file__)

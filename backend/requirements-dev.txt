@@ -1,0 +1,3 @@
+# Nur fuer die Pruefreihen (CI und lokal), nicht fuer den Betrieb.
+-r requirements.txt
+pytest==9.2.0

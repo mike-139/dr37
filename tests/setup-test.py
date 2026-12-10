@@ -73,5 +73,32 @@ def test_speichergrenze_schuetzt_nachbarn():
     assert "MemoryHigh=" in s
 
 
+def test_bind_adresse_einstellbar():
+    q = _quelle()
+    assert 'HOST="${DR37_HOST:-0.0.0.0}"' in q
+    assert "--host $HOST --port $PORT" in _unit()
+    assert "--host 0.0.0.0" not in _unit()
+
+
+def test_haertung_als_eigene_datei_fuer_beide_dienste():
+    q = _quelle()
+    for dienst in ("dr37-backend", "dr37-watcher"):
+        assert f"/etc/systemd/system/{dienst}.service.d/haertung.conf" in q
+    start = q.index("dr37-backend.service.d/haertung.conf <<")
+    block = q[start:q.index("\n" + "EO" + "F", start)]
+    for zeile in ("ProtectKernelModules=true",
+                  "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK",
+                  "LockPersonality=true", "RestrictSUIDSGID=true"):
+        assert zeile in block
+    # Chromium-Sandbox: diese Einstellungen duerfen nicht gesetzt werden
+    for verboten in ("SystemCallFilter", "RestrictNamespaces", "PrivateDevices", "ProcSubset",
+                     "CapabilityBoundingSet", "MemoryDenyWriteExecute"):
+        assert verboten not in block
+
+
+def test_kein_pip_upgrade():
+    assert "--upgrade pip" not in _quelle()
+
+
 if __name__ == "__main__":
     hilfe.ausfuehren(__file__)
