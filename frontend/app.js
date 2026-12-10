@@ -578,6 +578,7 @@ async function ladeEinstellungen() {
   $("mqttTls").checked = !!mqtt.tls;
   $("mqttCa").value = "";
   text($("mqttCaStand"), mqtt.ca_hinterlegt ? t("einst.mqtt_ca_da") : "");
+  zeigeMqttStand(mqtt.stand);
   await ladeZugang();
   await ladeTotp();
   await ladeUpdate();
@@ -748,6 +749,15 @@ $("btnKanalTest").addEventListener("click", async () => {
   } catch (e) { text($("kanalFehler"), e.message); }
 });
 
+function zeigeMqttStand(stand) {
+  const z = stand && stand.zustand;
+  let s = "";
+  if (z === "verbunden") s = t("einst.mqtt_stand_verbunden");
+  else if (z === "verbinde") s = t("einst.mqtt_stand_verbinde");
+  else if (z === "fehler") s = t("einst.mqtt_stand_fehler").replace("{grund}", stand.meldung || "");
+  text($("mqttStand"), s);
+}
+
 $("btnMqttSpeichern").addEventListener("click", async () => {
   const daten = { host: $("mqttHost").value.trim(), port: Number($("mqttPort").value || 1883),
                   benutzer: $("mqttBenutzer").value.trim(), tls: $("mqttTls").checked };
@@ -756,6 +766,9 @@ $("btnMqttSpeichern").addEventListener("click", async () => {
   try {
     await api("/api/einstellungen/mqtt", { method: "PUT", body: daten });
     alert(t("app.gespeichert"));
+    setTimeout(async () => {
+      try { zeigeMqttStand((await api("/api/einstellungen/mqtt")).stand); } catch (e) { /* Anzeige ist nur Beigabe */ }
+    }, 3000);
   } catch (e) { alert(e.message); }
 });
 

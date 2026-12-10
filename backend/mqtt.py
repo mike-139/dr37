@@ -13,12 +13,15 @@ Themen:
 """
 import json
 import logging
+import socket
 import ssl
 import threading
+import time
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 import einstellungen
 import konto
@@ -148,14 +151,57 @@ def tls_kontext(cfg: dict) -> Optional[ssl.SSLContext]:
     return k
 
 
+def diagnose(cfg: dict) -> str:
+    """Findet heraus, woran eine Verbindung scheitert (paho meldet bei Netz-/TLS-Fehlern keine Ursache)."""
+    host, port = cfg["host"], int(cfg.get("port", 1883))
+    try:
+        roh = socket.create_connection((host, port), timeout=5)
+    except socket.gaierror:
+        return f"Name nicht aufloesbar: {host}"
+    except ConnectionRefusedError:
+        return f"Verbindung abgelehnt - lauscht der Broker auf Port {port}?"
+    except (socket.timeout, TimeoutError):
+        return f"Zeitueberschreitung bei {host}:{port}"
+    except OSError as e:
+        return f"Netzwerkfehler: {e.strerror or e}"
+    with roh:
+        kontext = tls_kontext(cfg)
+        if kontext is None:
+            return "Verbindung steht, Broker meldet sich aber nicht richtig (Zugangsdaten oder Protokoll pruefen)"
+        try:
+            with kontext.wrap_socket(roh, server_hostname=host):
+                return "TLS steht, Broker meldet sich aber nicht richtig (Zugangsdaten pruefen)"
+        except ssl.SSLCertVerificationError as e:
+            return f"Zertifikat nicht akzeptiert: {e.verify_message or e}"
+        except ssl.SSLError as e:
+            return f"TLS-Fehler (spricht der Port wirklich TLS?): {e.reason or e}"
+        except OSError as e:
+            return f"Netzwerkfehler bei TLS: {e.strerror or e}"
+
+
+def _jetzt() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 class Verbindung:
     def __init__(self):
         self.client = None
         self.sperre = threading.Lock()
+        self.stand = {"zustand": "aus", "meldung": "", "zeit": None}
+        self._letzte_diagnose = 0.0
+
+    def _stand(self, zustand: str, meldung: str = "") -> None:
+        if (self.stand["zustand"], self.stand["meldung"]) != (zustand, meldung):
+            if zustand == "fehler":
+                log.warning("MQTT: %s", meldung)
+            elif zustand == "verbunden":
+                log.info("MQTT verbunden")
+        self.stand = {"zustand": zustand, "meldung": meldung, "zeit": _jetzt()}
 
     def starten(self) -> None:
         cfg = einstellungen.lesen("mqtt")
         if not cfg or not cfg.get("host"):
+            self._stand("aus")
             return
         import paho.mqtt.client as paho
         c = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id="dr37")
@@ -167,10 +213,28 @@ class Verbindung:
             c.tls_set_context(kontext)
         c.will_set(STATUS, "offline", retain=True)
         c.on_connect = self._verbunden
+        c.on_connect_fail = lambda *_: self._fehlgeschlagen(cfg)
+        c.on_disconnect = self._getrennt
         c.on_message = self._nachricht
+        self._stand("verbinde")
         c.connect_async(cfg["host"], int(cfg.get("port", 1883)))
         c.loop_start()
         self.client = c
+
+    def _fehlgeschlagen(self, cfg: dict) -> None:
+        """Verbindungsaufbau gescheitert; Ursache hoechstens einmal je 60 s ermitteln."""
+        if time.monotonic() - self._letzte_diagnose < 60 and self.stand["zustand"] == "fehler":
+            return
+        self._letzte_diagnose = time.monotonic()
+        try:
+            grund = diagnose(cfg)
+        except Exception as e:  # noqa: BLE001
+            grund = f"unbekannter Fehler: {e}"
+        self._stand("fehler", grund)
+
+    def _getrennt(self, client, userdata, flags, reason_code, properties=None):
+        if self.client is not None and self.stand["zustand"] == "verbunden":
+            self._stand("fehler", f"Verbindung getrennt: {reason_code}")
 
     def stoppen(self) -> None:
         if self.client is not None:
@@ -185,7 +249,11 @@ class Verbindung:
         for topic, payload in nachrichten:
             self.client.publish(topic, payload, retain=retain)
 
-    def _verbunden(self, client, *_):
+    def _verbunden(self, client, userdata=None, flags=None, reason_code=None, properties=None):
+        if reason_code is not None and getattr(reason_code, "is_failure", False):
+            self._stand("fehler", f"Broker lehnt ab: {reason_code}")
+            return
+        self._stand("verbunden")
         client.subscribe(NOTAUS_SETZEN)
         self.senden(discovery_global())
         self.senden([(STATUS, "online"), (NOTAUS, "ON" if notaus_aktiv() else "OFF")])
@@ -220,6 +288,14 @@ class MqttDaten(BaseModel):
     # None = unveraendert, "" = eigene CA entfernen (dann gilt der Standard-Vertrauensspeicher)
     ca_pem: Optional[str] = Field(default=None, max_length=20000)
 
+    @field_validator("host")
+    @classmethod
+    def _nur_rechnername(cls, v: str) -> str:
+        v = v.strip()
+        if "://" in v or "/" in v or any(c.isspace() for c in v):
+            raise ValueError("Nur Rechnername oder IP-Adresse eintragen, ohne https:// und ohne Pfad.")
+        return v
+
 
 router = APIRouter(dependencies=[Depends(konto.angemeldet)])
 
@@ -229,7 +305,8 @@ def mqtt_lesen():
     cfg = einstellungen.lesen("mqtt", {}) or {}
     return {"host": cfg.get("host", ""), "port": cfg.get("port", 1883),
             "benutzer": cfg.get("benutzer", ""), "passwort_hinterlegt": bool(cfg.get("passwort")),
-            "tls": bool(cfg.get("tls")), "ca_hinterlegt": bool(cfg.get("ca_pem"))}
+            "tls": bool(cfg.get("tls")), "ca_hinterlegt": bool(cfg.get("ca_pem")),
+            "stand": dict(verbindung.stand)}
 
 
 @router.put("/api/einstellungen/mqtt")

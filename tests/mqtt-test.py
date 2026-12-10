@@ -232,5 +232,86 @@ def test_tls_einstellungen_und_eigene_ca():
         assert c.put("/api/einstellungen/mqtt", json={"host": "", "port": 1883}).status_code == 200
 
 
+def test_host_ohne_schema_und_pfad():
+    import anmeldung_fuer_tests as a
+    with a.client() as c:
+        for falsch in ("https://ha.example.org/", "ha.example.org/pfad", "mqtt://x", "zwei woerter"):
+            r = c.put("/api/einstellungen/mqtt", json={"host": falsch, "port": 1883})
+            assert r.status_code == 422, falsch
+        r = c.put("/api/einstellungen/mqtt", json={"host": "  ", "port": 1883})
+        assert r.status_code == 200
+
+
+def _freier_port():
+    import socket
+    with socket.socket() as so:
+        so.bind(("127.0.0.1", 0))
+        return so.getsockname()[1]
+
+
+def test_diagnose_geschlossener_port():
+    import mqtt
+    meldung = mqtt.diagnose({"host": "127.0.0.1", "port": _freier_port()})
+    assert "abgelehnt" in meldung
+
+
+def test_diagnose_tls_gegen_klartext_server():
+    import socket
+    import threading
+    import mqtt
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    port = srv.getsockname()[1]
+
+    def antworten():
+        k, _ = srv.accept()
+        k.sendall(b"kein tls hier\r\n" * 20)
+        k.close()
+    t = threading.Thread(target=antworten, daemon=True)
+    t.start()
+    meldung = mqtt.diagnose({"host": "127.0.0.1", "port": port, "tls": True})
+    srv.close()
+    assert "TLS" in meldung or "Zertifikat" in meldung
+
+
+def test_diagnose_name_nicht_aufloesbar(monkeypatch):
+    import socket
+    import mqtt
+
+    def kaputt(*_a, **_k):
+        raise socket.gaierror(-2, "unbekannt")
+    monkeypatch.setattr(socket, "create_connection", kaputt)
+    assert "nicht aufloesbar" in mqtt.diagnose({"host": "gibt-es-nicht.invalid", "port": 1883})
+
+
+def test_verbunden_mit_fehlercode_abonniert_nicht():
+    from paho.mqtt.packettypes import PacketTypes
+    from paho.mqtt.reasoncodes import ReasonCode
+    import mqtt
+    v = mqtt.Verbindung()
+    gesendet = []
+
+    class Client:
+        def subscribe(self, *a):
+            gesendet.append(a)
+
+        def publish(self, *a, **k):
+            gesendet.append(a)
+    v.client = Client()
+    v._verbunden(v.client, None, None, ReasonCode(PacketTypes.CONNACK, identifier=135), None)
+    assert gesendet == []
+    assert v.stand["zustand"] == "fehler" and "lehnt ab" in v.stand["meldung"]
+
+
+def test_stand_in_einstellungen():
+    import anmeldung_fuer_tests as a
+    import mqtt
+    mqtt.verbindung._stand("fehler", "Verbindung abgelehnt - lauscht der Broker auf Port 1883?")
+    with a.client() as c:
+        st = c.get("/api/einstellungen/mqtt").json()["stand"]
+        assert st["zustand"] == "fehler" and "abgelehnt" in st["meldung"]
+
+
 if __name__ == "__main__":
     hilfe.ausfuehren(__file__)
