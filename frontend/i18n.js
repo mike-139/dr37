@@ -14,6 +14,7 @@ const SPRACHE_VORGABE = "en";
 
 const I18N = {
   de: {
+    "einst.kaffee_text": "DR-37 ist kostenlos. Wer die Arbeit daran unterstützen möchte:",
     "app.kaffee": "DR-37 ist kostenlos – spendier einen Kaffee",
     "app.kaffee_kurz": "Kaffee spendieren",
     "artikel.kriterien_kaufen": "{shop}: {name} – die Kriterien sind bereits erfüllt (lieferbar, {preis}). Soll der Artikel sofort gekauft werden?",
@@ -296,6 +297,7 @@ const I18N = {
     "upd.log.rollback_failed": "Zurückspielen fehlgeschlagen: {fehler}",
   },
   en: {
+    "einst.kaffee_text": "DR-37 is free. If you want to support the work on it:",
     "app.kaffee": "DR-37 is free – buy me a coffee",
     "app.kaffee_kurz": "Buy me a coffee",
     "artikel.kriterien_kaufen": "{shop}: {name} – the criteria are already met (available, {preis}). Buy the article right now?",

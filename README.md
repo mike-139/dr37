@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="96" alt="DR-37 Logo">
+
 # DR-37 — Drop Runner
 
 **Preis und Verfügbarkeit beliebiger Online-Shops beobachten, melden – und auf Wunsch in den Warenkorb legen oder kaufen. Selbst gehostet.**
