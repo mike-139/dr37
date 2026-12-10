@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DR-37</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2212%22%20fill%3D%22%23020817%22%2F%3E%3Cpath%20d%3D%22M32%208v15M25%2017l7%207%207-7%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%223.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M17%2030h30l-3%2022H20z%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%223.5%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+<style>
+/* Schriften liegen bei (Herkunft: fonts/HERKUNFT.md). */
+@font-face{font-family:'Archivo';font-weight:500;font-display:swap;src:url('fonts/archivo-500.woff2') format('woff2')}
+@font-face{font-family:'Archivo';font-weight:600;font-display:swap;src:url('fonts/archivo-600.woff2') format('woff2')}
+@font-face{font-family:'Archivo';font-weight:700;font-display:swap;src:url('fonts/archivo-700.woff2') format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:400;font-display:swap;src:url('fonts/jetbrainsmono-400.woff2') format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:500;font-display:swap;src:url('fonts/jetbrainsmono-500.woff2') format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:700;font-display:swap;src:url('fonts/jetbrainsmono-700.woff2') format('woff2')}
+:root{--radius:6px;--font-ui:'Archivo',system-ui,sans-serif;--font-mono:'JetBrains Mono',ui-monospace,monospace}
+.ablage{border:1px dashed var(--rail);border-radius:var(--radius);padding:22px;text-align:center;
+  color:var(--muted);cursor:pointer;font-family:var(--font-mono);font-size:13px}
+.ablage:hover,.ablage.ueber,.ablage:focus-visible{border-color:var(--accent);background:var(--accent-bg);outline:none}
+.ablage-klein{font-size:11px;margin-top:4px;color:var(--muted-2)}
+/* Farbwerte */
+[data-theme="dark"]{--bg:#020817;--surface:#0f172a;--surface-2:#1e293b;--line:#1e293b;--rail:#334155;
+  --text:#f1f5f9;--muted:#94a3b8;--muted-2:#64748b;--accent:#4f8ef7;--accent-bg:rgba(79,142,247,.1);
+  --btn:#1e293b;--btn-hover:#334155;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--off:#64748b;--on-accent:#020817}
+[data-theme="light"]{--bg:#f1f5f9;--surface:#ffffff;--surface-2:#f8fafc;--line:#e2e8f0;--rail:#cbd5e1;
+  --text:#0f172a;--muted:#475569;--muted-2:#64748b;--accent:#2563eb;--accent-bg:rgba(37,99,235,.08);
+  --btn:#f8fafc;--btn-hover:#f1f5f9;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--off:#94a3b8;--on-accent:#ffffff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font-mono);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.ui{font-family:var(--font-ui)}
+header{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line);padding:14px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}
+.kaffee{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:var(--radius);background:#FFDD00;color:#0f172a;font-family:var(--font-ui);font-weight:600;font-size:12px;text-decoration:none}
+.kaffee:hover{filter:brightness(.95)}
+.brand .logo{width:26px;height:26px;flex:none;display:block}
+.brand h1{font-size:17px;font-weight:700;letter-spacing:-.02em}
+.brand span{font-size:10px;color:var(--muted-2);letter-spacing:.14em;text-transform:uppercase}
+nav{display:flex;gap:4px;flex:1}
+nav button{background:none;border:none;color:var(--muted);font-family:var(--font-ui);font-weight:600;font-size:13px;padding:6px 10px;border-radius:var(--radius);cursor:pointer}
+nav button.aktiv{color:var(--text);background:var(--accent-bg)}
+.head-actions{display:flex;align-items:center;gap:8px}
+button,.btn{background:var(--btn);color:var(--text);border:1px solid var(--line);border-radius:var(--radius);padding:6px 12px;font-family:var(--font-ui);font-weight:600;font-size:12px;cursor:pointer}
+button:hover{background:var(--btn-hover)}
+button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.icon{width:30px;padding:6px 0}
+main{padding:20px;max-width:1200px;margin:0 auto}
+section{display:none}
+section.aktiv{display:block}
+.bar{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.bar h2{font-size:15px;flex:1}
+.hinweis{background:var(--accent-bg);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;margin-bottom:14px;color:var(--muted)}
+.hinweis.warn{border-color:var(--warn);color:var(--text)}
+table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-family:var(--font-ui);font-size:11px;color:var(--muted-2);text-transform:uppercase;letter-spacing:.08em}
+td a{color:var(--accent);text-decoration:none}
+.led{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--off)}
+.led.ok{background:var(--ok)}.led.warn{background:var(--warn)}.led.bad{background:var(--bad)}
+.leer{color:var(--muted-2);padding:24px;text-align:center}
+.zeile-aktionen{display:flex;gap:6px;justify-content:flex-end}
+dialog{margin:auto;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:10px;width:min(560px,94vw);padding:0}
+dialog::backdrop{background:rgba(2,8,23,.6)}
+.dlg-head{font-family:var(--font-ui);font-weight:700;font-size:15px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.dlg-body{padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+.dlg-foot{padding:12px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
+label{display:flex;flex-direction:column;gap:4px;font-family:var(--font-ui);font-size:12px;color:var(--muted)}
+label.check{flex-direction:row;align-items:flex-start;gap:8px;color:var(--text)}
+input,select,textarea{background:var(--surface-2);color:var(--text);border:1px solid var(--line);border-radius:var(--radius);padding:7px 9px;font-family:var(--font-mono);font-size:12px}
+.zweispaltig{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.kanal{border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin-bottom:10px;display:flex;flex-direction:column;gap:12px}
+.kanal>button{align-self:flex-start}
+.kanal-hilfe{margin:0;font-size:12px;color:var(--muted)}
+.karte>.kanal-hilfe{margin-top:8px}
+#kanalLeer{margin:0;color:var(--muted);font-size:13px}
+#kanalFehler{white-space:pre-line}
+dialog.breit{width:min(900px,96vw)}
+dialog.voll{width:98vw;max-width:98vw;height:96vh;max-height:96vh}
+dialog.voll[open]{display:flex;flex-direction:column}
+.aufnahme{display:flex;gap:16px;padding:12px 16px;flex:1;min-height:0}
+.aufnahme-bild{flex:3;display:flex;flex-direction:column;gap:8px;min-width:0;overflow:auto}
+.aufnahme-bild img{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;cursor:crosshair;background:#fff}
+.aufnahme-seite{flex:1;min-width:260px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.aufnahme-url{font-weight:400;color:var(--muted);font-size:12px;margin-left:8px}
+ol.schritte{margin:0;padding-left:22px;font-size:13px;display:flex;flex-direction:column;gap:4px}
+ol.schritte li.aktuell{font-weight:700}
+ol.schritte li.fehler{color:var(--warn)}
+ol.lauf img{display:block;width:100%;max-width:640px;margin:6px 0 12px;border:1px solid var(--line);border-radius:6px}
+.schritt-zeile{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.fehler{color:var(--bad);font-size:12px;min-height:16px}
+.login-brand{text-align:center;margin-bottom:6px}
+.login-brand svg{width:52px;height:52px;display:block;margin:0 auto 10px}
+.login-name{font-family:var(--font-ui);font-weight:700;font-size:20px}
+.login-sub{color:var(--muted-2);font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.qr svg{width:180px;height:180px;background:#fff;display:block;margin:0 auto}
+.codes{columns:2;font-size:12px}
+.karte{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+.karte h3{font-size:13px;margin-bottom:10px}
+.verlauf-leiste{display:flex;gap:6px;margin-bottom:12px}
+.verlauf-leiste button.aktiv{background:var(--accent-bg);border-color:var(--accent);color:var(--text)}
+.verlauf-kennzahlen{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.verlauf-kennzahlen>div{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.kz-titel{font-size:11px;color:var(--muted-2);text-transform:uppercase;letter-spacing:.06em}
+.verlauf-kennzahlen strong{font-family:var(--font-ui);font-size:17px;color:var(--text)}
+.kz-zusatz{font-size:11px;color:var(--muted)}
+.verlauf-diagramm{position:relative;width:100%}
+.verlauf-diagramm svg{display:block;width:100%;height:auto;font-family:var(--font-mono)}
+.vl-raster{stroke:var(--line);stroke-width:1}
+.vl-achslinie{stroke:var(--rail);stroke-width:1}
+.vl-achse{fill:var(--muted);font-size:11px}
+.vl-linie{stroke:var(--accent);stroke-width:2;stroke-linecap:round}
+.vl-linie.aus{stroke-dasharray:4 4}
+.vl-linie.senkrecht{stroke-width:1.5}
+.vl-flaeche{fill:var(--accent);opacity:.08}
+.vl-punkt{fill:var(--accent);stroke:var(--surface);stroke-width:2}
+.vl-aktuell{fill:var(--text);font-size:12px;font-weight:700}
+.vl-kreuz{stroke:var(--muted-2);stroke-width:1;stroke-dasharray:3 3}
+.vl-info{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--rail);border-radius:var(--radius);padding:6px 10px;font-size:12px;color:var(--muted);box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:nowrap}
+.vl-info strong{display:block;color:var(--text);font-family:var(--font-ui);font-size:14px}
+.verlauf-legende{margin:6px 0 0;font-size:11px;color:var(--muted)}
+@media (max-width:700px){.verlauf-kennzahlen{grid-template-columns:repeat(2,minmax(0,1fr))}}
+details summary{cursor:pointer;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="12" fill="#020817"/>
+      <path d="M32 8v15M25 17l7 7 7-7" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M17 30h30l-3 22H20z" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
+    </svg>
+    <div><h1>DR-37</h1><span>Drop Runner</span></div>
+  </div>
+  <nav>
+    <button data-seite="uebersicht" class="aktiv" data-i18n="nav.uebersicht">Overview</button>
+    <button data-seite="shops" data-i18n="nav.shops">Shops</button>
+    <button data-seite="protokoll" data-i18n="nav.protokoll">Log</button>
+    <button data-seite="einstellungen" data-i18n="nav.einstellungen">Settings</button>
+  </nav>
+  <div class="head-actions">
+    <a class="kaffee" href="https://buymeacoffee.com/mike139" target="_blank" rel="noopener noreferrer" data-i18n-title="app.kaffee" title="Buy me a coffee"><svg viewBox="0 0 36 36" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13h19v9a8 8 0 0 1-8 8h-3a8 8 0 0 1-8-8z"/><path d="M24 15h3a4 4 0 0 1 0 8h-3"/><path d="M11 4c-1 1.6 1 2.8 0 4.5M17 4c-1 1.6 1 2.8 0 4.5"/></g></svg><span data-i18n="app.kaffee_kurz">Coffee</span></a>
+    <button class="icon" id="btnTheme" data-i18n-title="app.ansicht" title="Switch view" aria-label="Light/dark"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" style="display:block;margin:auto"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button>
+    <span id="whoami" style="font-size:11px;color:var(--muted-2)"></span>
+    <button id="btnLogout" data-i18n="app.abmelden">Sign out</button>
+  </div>
+</header>
+
+<main>
+  <div id="updateHinweis" class="hinweis" style="display:none"></div>
+  <div id="einrichtungHinweis" class="hinweis warn" style="display:none">
+    <strong data-i18n="einrichtung.titel">Before the first shop</strong>
+    <ol id="einrichtungListe" style="margin:6px 0 0 18px;padding:0"></ol>
+  </div>
+
+  <section id="uebersicht" class="aktiv">
+    <div class="bar">
+      <h2 data-i18n="uebersicht.titel">Articles</h2>
+      <button class="primary" id="btnArtikelNeu" data-i18n="artikel.neu">Add article</button>
+    </div>
+    <table>
+      <thead><tr>
+        <th data-i18n="artikel.name">Article</th><th data-i18n="artikel.shop">Shop</th>
+        <th data-i18n="artikel.preis">Price</th><th data-i18n="artikel.status">Status</th>
+        <th data-i18n="artikel.quelle">Source</th><th></th>
+      </tr></thead>
+      <tbody id="artikelListe"></tbody>
+    </table>
+    <div class="karte" id="verlaufKarte" style="display:none;margin-top:14px">
+      <h3 id="verlaufTitel"></h3>
+      <div id="verlaufBild"></div>
+    </div>
+  </section>
+
+  <section id="shops">
+    <div class="bar">
+      <h2 data-i18n="shops.titel">Shops</h2>
+      <button class="primary" id="btnShopNeu" data-i18n="shop.neu">Add shop</button>
+    </div>
+    <table>
+      <thead><tr>
+        <th data-i18n="shop.name">Name</th><th data-i18n="shop.abrufart">Fetch</th>
+        <th data-i18n="shop.intervall">Interval</th><th data-i18n="shop.zahlart">Payment</th>
+        <th data-i18n="shop.system">Shop system</th><th data-i18n="shop.agb_am">Terms confirmed</th><th></th>
+      </tr></thead>
+      <tbody id="shopListe"></tbody>
+    </table>
+  </section>
+
+  <section id="protokoll">
+    <div class="bar"><h2 data-i18n="protokoll.titel">Log</h2></div>
+    <table>
+      <thead><tr>
+        <th data-i18n="protokoll.zeit">Time</th><th data-i18n="protokoll.art">Event</th>
+        <th data-i18n="protokoll.text">Details</th><th data-i18n="protokoll.kanaele">Channels</th>
+      </tr></thead>
+      <tbody id="protokollListe"></tbody>
+    </table>
+  </section>
+
+  <section id="einstellungen">
+    <div class="karte">
+      <h3 data-i18n="einst.allgemein">General</h3>
+      <label><span data-i18n="einst.sprache">Language</span>
+        <select id="einstSprache"><option value="de">Deutsch</option><option value="en">English</option></select>
+      </label>
+    </div>
+    <div class="karte">
+      <h3 data-i18n="zugang.titel">Access</h3>
+      <p class="hinweis" id="zugangStand"></p>
+      <label><span data-i18n="zugang.proxy">Reverse proxy IP address(es), comma-separated</span><input id="zugangProxy" placeholder="192.168.1.10"></label>
+      <div class="bar" style="margin-top:10px"><button class="primary" id="btnZugangSpeichern" data-i18n="app.speichern">Save</button></div>
+      <label class="check" style="margin-top:12px;align-items:center"><input type="checkbox" id="zugangPflicht" style="width:auto"><span data-i18n="zugang.pflicht">Allow HTTPS only</span></label>
+      <div class="fehler" id="zugangFehler"></div>
+    </div>
+    <div class="karte">
+      <h3 data-i18n="totp.titel">Two-factor sign-in</h3>
+      <p class="hinweis" id="totpStand"></p>
+      <div id="totpEinrichten" style="display:none">
+        <p class="hinweis" data-i18n="login.einrichten_hinweis">Scan this code with your authenticator app, then enter the six-digit code.</p>
+        <div class="qr" id="totpQr"></div>
+        <details><summary data-i18n="login.geheimnis_zeigen">Show secret</summary><code id="totpGeheimnis"></code></details>
+        <label><span data-i18n="login.code">Code</span><input id="totpCode" inputmode="numeric" autocomplete="one-time-code"></label>
+      </div>
+      <div id="totpRettung" style="display:none">
+        <p class="hinweis warn" data-i18n="login.rettung_hinweis">Recovery codes — store them safely. Each works once.</p>
+        <div class="codes" id="totpCodes"></div>
+      </div>
+      <div id="totpAusFelder" style="display:none" class="zweispaltig">
+        <label><span data-i18n="login.passwort">Password</span><input id="totpAusPasswort" type="password" autocomplete="current-password"></label>
+        <label><span data-i18n="login.code">Code</span><input id="totpAusCode" inputmode="numeric" autocomplete="one-time-code"></label>
+      </div>
+      <div class="bar" style="margin-top:10px">
+        <button class="primary" id="btnTotpStart" data-i18n="totp.einrichten">Set up</button>
+        <button class="primary" id="btnTotpBestaetigen" data-i18n="totp.bestaetigen" style="display:none">Confirm</button>
+        <button id="btnTotpAus" data-i18n="totp.aus" style="display:none">Turn off</button>
+      </div>
+      <div class="fehler" id="totpFehler"></div>
+    </div>
+    <div class="karte">
+      <h3 data-i18n="einst.kanaele">Notification channels</h3>
+      <p class="hinweis" data-i18n="einst.kanaele_hinweis">Add a channel, choose its type, fill in the fields and save. The test message goes to the saved channels.</p>
+      <div id="kanalListe"></div>
+      <p id="kanalLeer"></p>
+      <div class="bar" style="margin-top:10px">
+        <button id="btnKanalNeu" data-i18n="einst.kanal_neu">Add channel</button>
+        <button id="btnKanalTest" data-i18n="einst.kanal_test">Send test</button>
+        <button class="primary" id="btnKanaeleSpeichern" data-i18n="app.speichern">Save</button>
+      </div>
+      <div class="fehler" id="kanalFehler"></div>
+    </div>
+    <div class="karte">
+      <h3 data-i18n="einst.kauf">Buying</h3>
+      <label class="check" style="align-items:center"><input type="checkbox" id="kaufNotaus" style="width:auto"><span data-i18n="einst.notaus">Emergency stop: no purchases at all</span></label>
+      <div class="zweispaltig" style="margin-top:10px">
+        <label><span data-i18n="einst.tageslimit">Daily limit</span><select id="kaufTageslimitArt">
+          <option value="keins" data-i18n="einst.tageslimit_keins">none</option>
+          <option value="euro" data-i18n="einst.tageslimit_euro">amount in euros</option>
+          <option value="anzahl" data-i18n="einst.tageslimit_anzahl">number of purchases</option></select></label>
+        <label><span data-i18n="einst.tageslimit_wert">Value</span><input id="kaufTageslimitWert" inputmode="decimal"></label>
+      </div>
+      <p class="kanal-hilfe" data-i18n="kauf.hinweis_zahlart">Payment for automatic purchases: prepayment, or a credit card stored in the shop account with approval in the banking app. PayPal does not work because PayPal shows a security check to automated browsers.</p>
+      <p class="kanal-hilfe" data-i18n="kauf.hinweis_warenkorb">Important: if the customer account already has items in its cart that you added yourself, they may be ordered too. DR-37 cannot see or empty the cart. Keep the cart in the shop empty while an article is set to "put in cart" or "buy".</p>
+      <div class="bar" style="margin-top:10px"><button class="primary" id="btnKaufSpeichern" data-i18n="app.speichern">Save</button></div>
+      <div class="fehler" id="kaufFehler"></div>
+    </div>
+    <div class="karte">
+      <h3 data-i18n="einst.mqtt">Home Assistant (MQTT)</h3>
+      <div class="zweispaltig">
+        <label><span data-i18n="einst.mqtt_host">Broker</span><input id="mqttHost" placeholder="192.168.1.10"></label>
+        <label><span data-i18n="einst.mqtt_port">Port</span><input id="mqttPort" type="number" value="1883"></label>
+        <label><span data-i18n="einst.mqtt_benutzer">User</span><input id="mqttBenutzer" autocomplete="off"></label>
+        <label><span data-i18n="einst.mqtt_passwort">Password</span><input id="mqttPasswort" type="password" autocomplete="new-password" data-i18n-placeholder="einst.unveraendert" placeholder="unchanged"></label>
+      </div>
+      <div class="bar" style="margin-top:10px"><button class="primary" id="btnMqttSpeichern" data-i18n="app.speichern">Save</button></div>
+    </div>
+    <div class="karte">
+      <h3 data-i18n="einst.update">Update</h3>
+      <p id="updateStatus" class="hinweis"></p>
+      <p id="githubStatus" class="hinweis"></p>
+      <label class="check" style="margin-bottom:10px;align-items:center"><input type="checkbox" id="updateAuto" style="width:auto"><span data-i18n="update.auto">Check for updates daily</span></label>
+      <div class="bar" style="margin-bottom:10px">
+        <button id="btnGithubPruefen" data-i18n="update.github_pruefen">Check for updates</button>
+        <button class="primary" id="btnGithubHolen" data-i18n="update.github_holen" hidden>Download and check</button>
+      </div>
+      <div class="ablage" id="updateAblage" role="button" tabindex="0">
+        <div data-i18n="update.ablage">Drop the ZIP package and the .sig file here, or click</div>
+        <div class="ablage-klein" data-i18n="update.ablage_dateien">dr37_vX.Y.Z.zip and dr37_vX.Y.Z.zip.sig, select both · max. 50 MB</div>
+      </div>
+      <input type="file" id="updateDateien" accept=".zip,.sig" multiple hidden>
+      <div class="bar" style="margin-top:10px">
+        <button class="primary" id="btnUpdateEinspielen" data-i18n="einst.update_einspielen" hidden>Install</button>
+        <button id="btnUpdateAbbrechen" data-i18n="app.abbrechen" hidden>Cancel</button>
+      </div>
+      <ol id="updateProtokoll" class="hinweis"></ol>
+      <div class="fehler" id="updateFehler"></div>
+    </div>
+  </section>
+</main>
+
+<!-- Anmeldung -->
+<dialog id="loginDialog">
+  <div class="dlg-body">
+    <div class="login-brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect width="64" height="64" rx="12" fill="#020817"/>
+        <path d="M32 8v15M25 17l7 7 7-7" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M17 30h30l-3 22H20z" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
+      </svg>
+      <div class="login-name">DR-37</div>
+      <div class="login-sub">Drop Runner</div>
+    </div>
+    <div id="loginSchritt1">
+      <label><span data-i18n="login.benutzer">Username</span><input id="loginBenutzer" autocomplete="username"></label>
+      <label><span data-i18n="login.passwort">Password</span><input id="loginPasswort" type="password" autocomplete="current-password"></label>
+    </div>
+    <div id="loginSchritt2" style="display:none">
+      <label><span data-i18n="login.code">Code</span><input id="loginCode" inputmode="numeric" autocomplete="one-time-code"></label>
+    </div>
+    <div class="fehler" id="loginFehler"></div>
+  </div>
+  <div class="dlg-foot"><button class="primary" id="loginWeiter" data-i18n="login.weiter">Continue</button></div>
+</dialog>
+
+<!-- Shop -->
+<dialog id="shopDialog">
+  <div class="dlg-head" id="shopTitel" data-i18n="shop.neu">Add shop</div>
+  <div class="dlg-body">
+    <label><span data-i18n="shop.name">Name</span><input id="shopName"></label>
+    <label><span data-i18n="shop.basis_url">Address</span><input id="shopUrl" placeholder="https://"></label>
+    <div class="zweispaltig">
+      <label><span data-i18n="shop.abrufart">Fetch</span>
+        <select id="shopAbrufart"><option value="direkt" data-i18n="shop.direkt">Direct</option><option value="browser" data-i18n="shop.browser">Browser</option></select></label>
+      <label><span data-i18n="shop.intervall_s">Interval (seconds)</span><input id="shopIntervall" type="number" min="60" value="300"></label>
+      <label><span data-i18n="shop.zahlart">Payment</span>
+        <select id="shopZahlart"><option value="paypal">PayPal</option><option value="shop_konto" data-i18n="shop.shop_konto">Shop account</option></select></label>
+    </div>
+    <div class="zweispaltig">
+      <label><span data-i18n="shop.zugang_benutzer">Shop login</span><input id="shopZugangBenutzer" autocomplete="off"></label>
+      <label><span data-i18n="shop.zugang_passwort">Shop password</span><input id="shopZugangPasswort" type="password" autocomplete="new-password" data-i18n-placeholder="einst.unveraendert" placeholder="unchanged"></label>
+    </div>
+    <label><span data-i18n="shop.system">Shop system</span><select id="shopSystem"></select></label>
+    <p class="hinweis" id="shopSystemStand"></p>
+    <details id="shopSelektorenBox"><summary data-i18n="shop.selektoren">Selectors for all articles of this shop</summary>
+      <div class="dlg-body" style="padding:10px 0 0">
+        <label><span data-i18n="artikel.sel_preis">Price selector</span><input id="shopSelPreis"></label>
+        <label><span data-i18n="artikel.sel_ausverkauft">Sold-out selector</span><input id="shopSelAus"></label>
+        <label><span data-i18n="artikel.sel_kaufknopf">Buy-button selector</span><input id="shopSelKauf"></label>
+        <a href="anleitung-selektoren.html" target="_blank" rel="noopener" data-i18n="shop.anleitung">How to find selectors</a>
+      </div>
+    </details>
+    <label class="check"><input type="checkbox" id="shopAgb"><span data-i18n="shop.agb_text">I have read this shop's terms and conditions and I am responsible for complying with them.</span></label>
+    <div class="fehler" id="shopFehler"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="shopAbbrechen" data-i18n="app.abbrechen">Cancel</button>
+    <button class="primary" id="shopSpeichern" disabled data-i18n="app.speichern">Save</button>
+  </div>
+</dialog>
+
+<!-- Artikel -->
+<dialog id="artikelDialog">
+  <div class="dlg-head" id="artikelTitel" data-i18n="artikel.neu">Add article</div>
+  <div class="dlg-body">
+    <label><span data-i18n="artikel.shop">Shop</span><select id="artikelShop"></select></label>
+    <label><span data-i18n="artikel.name">Article</span><input id="artikelName"></label>
+    <label><span data-i18n="artikel.url">Product page</span><input id="artikelUrl" placeholder="https://"></label>
+    <div class="zweispaltig">
+      <label><span data-i18n="artikel.modus">Mode</span>
+        <select id="artikelModus"><option value="melden" data-i18n="artikel.melden">Notify</option><option value="warenkorb" data-i18n="artikel.warenkorb">Notify and put in cart</option><option value="kaufen" data-i18n="artikel.kaufen_modus">Notify and buy</option></select></label>
+      <label><span data-i18n="artikel.stueckzahl">Quantity limit</span><input id="artikelStueck" type="number" min="1" value="1"></label>
+      <label><span data-i18n="artikel.preisgrenze">Price limit (€)</span><input id="artikelPreisgrenze" inputmode="decimal"></label>
+      <label><span data-i18n="artikel.preisfall">Price drop (%)</span><input id="artikelPreisfall" type="number" min="1" max="99"></label>
+    </div>
+    <p class="kanal-hilfe" id="artikelKaufHinweis" hidden></p>
+    <label class="check" style="align-items:center"><input type="checkbox" id="artikelMeldenVerfuegbar" style="width:auto" checked><span data-i18n="artikel.melden_verfuegbar">Notify when available (e.g. back in stock)</span></label>
+    <details><summary data-i18n="artikel.erweitert">Advanced: selectors</summary>
+      <div class="dlg-body" style="padding:10px 0 0">
+        <label><span data-i18n="artikel.sel_preis">Price selector</span><input id="artikelSelPreis"></label>
+        <label><span data-i18n="artikel.sel_ausverkauft">Sold-out selector</span><input id="artikelSelAus"></label>
+        <label><span data-i18n="artikel.sel_kaufknopf">Buy-button selector</span><input id="artikelSelKauf" placeholder='button[data-testid="purchase"]:not([disabled])'></label>
+      </div>
+    </details>
+    <div class="fehler" id="artikelFehler"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="artikelAbbrechen" data-i18n="app.abbrechen">Cancel</button>
+    <button class="primary" id="artikelSpeichern" data-i18n="app.speichern">Save</button>
+  </div>
+</dialog>
+
+
+<dialog id="rezepteDialog" class="breit">
+  <div class="dlg-head" id="rezepteTitel" data-i18n="rezept.titel">Purchase recipes</div>
+  <div class="dlg-body">
+    <p class="hinweis" data-i18n="rezept.hinweis">A recipe is the way through checkout in this shop. Record it once; DR-37 then runs it by itself up to the buy button.</p>
+    <p class="kanal-hilfe" data-i18n="kauf.hinweis_zahlart">Payment for automatic purchases: prepayment, or a credit card stored in the shop account with approval in the banking app. PayPal does not work because PayPal shows a security check to automated browsers.</p>
+    <p class="kanal-hilfe" data-i18n="kauf.hinweis_warenkorb">Important: if the customer account already has items in its cart that you added yourself, they may be ordered too. DR-37 cannot see or empty the cart. Keep the cart in the shop empty while an article is set to "put in cart" or "buy".</p>
+    <table><thead><tr><th data-i18n="rezept.name">Name</th><th data-i18n="rezept.schritte">Steps</th><th data-i18n="rezept.test">Test</th><th></th></tr></thead>
+      <tbody id="rezeptListe"></tbody></table>
+    <div class="zweispaltig">
+      <label><span data-i18n="rezept.start_url">Start page (product page)</span><input id="rezeptStartUrl" placeholder="https://"></label>
+      <label><span data-i18n="rezept.artikel_waehlen">or pick an article</span><select id="rezeptArtikel"></select></label>
+    </div>
+    <div class="fehler" id="rezepteFehler"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="rezepteSchliessen" data-i18n="app.schliessen">Close</button>
+    <button class="primary" id="rezeptAufnehmen" data-i18n="rezept.aufnehmen">Record new recipe</button>
+  </div>
+</dialog>
+
+<dialog id="aufnahmeDialog" class="voll">
+  <div class="dlg-head"><span data-i18n="rezept.aufnahme">Recording</span> <span class="aufnahme-url" id="aufnahmeUrl"></span></div>
+  <div class="aufnahme">
+    <div class="aufnahme-bild">
+      <img id="aufnahmeBild" alt="">
+      <div class="bar">
+        <button id="aufnahmeHoch" data-i18n="rezept.hoch">Scroll up</button>
+        <button id="aufnahmeRunter" data-i18n="rezept.runter">Scroll down</button>
+        <button id="aufnahmeWarenkorb" data-i18n="rezept.warenkorb_fertig">Cart done (recipe ends here)</button>
+        <label class="check" style="align-items:center"><input type="checkbox" id="aufnahmeKaufknopf" style="width:auto"><span data-i18n="rezept.kaufknopf_modus">Next click is the buy button (it will not be clicked)</span></label>
+      </div>
+    </div>
+    <div class="aufnahme-seite">
+      <p class="kanal-hilfe" data-i18n="rezept.anleitung">Click in the picture as you would in the shop. For input, click the field first, then type text here or insert login data from the vault. When the article is in the cart and you are logged in, click "Cart done".</p>
+      <label><span data-i18n="rezept.text">Type text into the field</span><input id="aufnahmeText" autocomplete="off"></label>
+      <div class="bar">
+        <button id="aufnahmeTippen" data-i18n="rezept.eintippen">Type</button>
+        <button id="aufnahmeEnter">Enter</button>
+        <button id="aufnahmeTab">Tab</button>
+      </div>
+      <p class="kanal-hilfe" data-i18n="rezept.tresor">Shop login from the vault</p>
+      <div class="bar">
+        <button id="aufnahmeBenutzer" data-i18n="rezept.benutzer_einsetzen">Insert user</button>
+        <button id="aufnahmePasswort" data-i18n="rezept.passwort_einsetzen">Insert password</button>
+      </div>
+      <h4 data-i18n="rezept.schritte">Steps</h4>
+      <ol class="schritte" id="aufnahmeSchritte"></ol>
+      <button id="aufnahmeZurueck" data-i18n="rezept.zuruecknehmen">Remove last step</button>
+      <label><span data-i18n="rezept.name">Name</span><input id="aufnahmeName"></label>
+      <div class="fehler" id="aufnahmeFehler"></div>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <button id="aufnahmeAbbrechen" data-i18n="app.abbrechen">Cancel</button>
+    <button class="primary" id="aufnahmeSpeichern" data-i18n="app.speichern">Save</button>
+  </div>
+</dialog>
+
+<dialog id="laufDialog" class="breit">
+  <div class="dlg-head" id="laufTitel"></div>
+  <div class="dlg-body">
+    <p class="hinweis" id="laufStatus"></p>
+    <ol class="schritte lauf" id="laufSchritte"></ol>
+    <div class="fehler" id="laufFehler"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="laufSchliessen" data-i18n="app.schliessen">Close</button>
+  </div>
+</dialog>
+
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+<script src="rezepte.js"></script>
+<script src="verlauf.js"></script>
+</body>
+</html>

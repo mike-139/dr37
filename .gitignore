@@ -1,0 +1,65 @@
+# ======================================================================
+# Geheimnisse - nichts davon darf jemals hochgeladen werden
+# ======================================================================
+# Ein eingecheckter Schluessel ist praktisch nicht mehr aus der Historie
+# zu entfernen und muss danach ersetzt werden.
+*.pem
+*.key
+!release_key.pub
+release-privat*
+secret.key
+backend.env
+
+# ======================================================================
+# Daten und Zustand
+# ======================================================================
+# Datenbank, Messungen, Screenshots und aufgezeichnete Kauf-Rezepte einer
+# Installation. Rezepte koennen Shop-Adressen und Ablaeufe eines Kontos
+# enthalten; ausgeliefert werden nur die geprueften unter rezepte/.
+*.db
+*.db-shm
+*.db-wal
+data/
+screenshots/
+rezepte-lokal/
+*.log
+*.log.1
+
+# ======================================================================
+# Gebaute Erzeugnisse
+# ======================================================================
+dr37_v*.zip
+dr37_v*.zip.sig
+dr37_v*.zip.sha256
+dist/
+build/
+
+# ======================================================================
+# Python und Node
+# ======================================================================
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.egg-info/
+node_modules/
+
+# ======================================================================
+# Editoren und Betriebssysteme
+# ======================================================================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ======================================================================
+# Nicht ins Repository
+# ======================================================================
+/*.pdf
+unfertig/
+*.mp4
+*.mov
+*.mp3
+*.wav
+*.tar.gz

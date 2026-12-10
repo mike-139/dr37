@@ -1,0 +1,224 @@
+"""
+DR-37 - Anbindung an Home Assistant ueber MQTT-Discovery.
+
+Home Assistant legt die Geraete selbst an; eine eigene Integration ist
+nicht noetig. Die Nachrichten entstehen in reinen Funktionen (ohne Netz
+pruefbar), die Verbindung haelt eine duenne Klasse darum.
+
+Themen:
+  dr37/status                     online/offline (Letzter Wille)
+  dr37/artikel/<id>/zustand       Preis, Verfuegbarkeit, Gesundheit (JSON)
+  dr37/ereignis                   jeder Treffer (JSON), Ausloeser fuer Automationen
+  dr37/notaus, dr37/notaus/setzen Schalter "Notaus" (stoppt Kaeufe)
+"""
+import json
+import logging
+import threading
+from typing import Optional
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+import einstellungen
+import konto
+import tresor
+
+log = logging.getLogger("dr37.mqtt")
+STATUS = "dr37/status"
+EREIGNIS = "dr37/ereignis"
+NOTAUS = "dr37/notaus"
+NOTAUS_SETZEN = "dr37/notaus/setzen"
+PRAEFIX = "homeassistant"
+
+
+def _geraet(a, shop: str | None = None) -> dict:
+    """Ein Geraet je Artikel, in HA als 'DR-37 <Shop> <Artikel>' verbunden ueber das Geraet 'DR-37'."""
+    artikel = a.name[len("DR-37"):].strip() if a.name.startswith("DR-37") else a.name
+    name = " ".join(t for t in ("DR-37", (shop or "").strip(), artikel) if t)
+    return {"identifiers": [f"dr37_artikel_{a.id}"], "name": name,
+            "manufacturer": "DR-37", "model": "DR-37 Drop Runner", "via_device": "dr37"}
+
+
+def _zustand_topic(aid: int) -> str:
+    return f"dr37/artikel/{aid}/zustand"
+
+
+def discovery(a, shop: str | None = None) -> list[tuple[str, str]]:
+    basis = {"state_topic": _zustand_topic(a.id), "availability_topic": STATUS,
+             "device": _geraet(a, shop)}
+    return [
+        (f"{PRAEFIX}/sensor/dr37_{a.id}_preis/config", json.dumps({
+            **basis, "name": "Preis", "unique_id": f"dr37_{a.id}_preis",
+            "unit_of_measurement": "EUR", "device_class": "monetary",
+            "value_template": "{{ value_json.preis }}"})),
+        (f"{PRAEFIX}/binary_sensor/dr37_{a.id}_verfuegbar/config", json.dumps({
+            **basis, "name": "Verfügbar", "unique_id": f"dr37_{a.id}_verfuegbar",
+            "value_template": "{{ 'ON' if value_json.verfuegbar else 'OFF' }}"})),
+        (f"{PRAEFIX}/sensor/dr37_{a.id}_gesundheit/config", json.dumps({
+            **basis, "name": "Quelle", "unique_id": f"dr37_{a.id}_gesundheit",
+            "entity_category": "diagnostic", "value_template": "{{ value_json.gesundheit }}"})),
+    ]
+
+
+def discovery_artikel(s, a) -> list[tuple[str, str]]:
+    """Discovery eines Artikels mit dem Namen seines Shops (offene Sitzung s)."""
+    import shops
+    shop = s.get(shops.Shop, a.shop_id)
+    return discovery(a, shop.name if shop else None)
+
+
+def entfernen(aid: int) -> list[tuple[str, str]]:
+    return [(f"{PRAEFIX}/sensor/dr37_{aid}_preis/config", ""),
+            (f"{PRAEFIX}/binary_sensor/dr37_{aid}_verfuegbar/config", ""),
+            (f"{PRAEFIX}/sensor/dr37_{aid}_gesundheit/config", "")]
+
+
+def discovery_global() -> list[tuple[str, str]]:
+    geraet = {"identifiers": ["dr37"], "name": "DR-37", "manufacturer": "DR-37",
+              "model": "DR-37 Drop Runner"}
+    return [
+        (f"{PRAEFIX}/switch/dr37_notaus/config", json.dumps({
+            "name": "Notaus", "unique_id": "dr37_notaus", "command_topic": NOTAUS_SETZEN,
+            "state_topic": NOTAUS, "availability_topic": STATUS, "device": geraet,
+            "icon": "mdi:hand-back-left"})),
+        (f"{PRAEFIX}/binary_sensor/dr37_status/config", json.dumps({
+            "name": "Status", "unique_id": "dr37_status", "state_topic": STATUS,
+            "payload_on": "online", "payload_off": "offline",
+            "device_class": "connectivity", "device": geraet})),
+    ]
+
+
+def _zeit(z):
+    return z.isoformat() if z is not None else None
+
+
+def zustand(a, m, vorher=None) -> list[tuple[str, str]]:
+    """
+    Zustand nach JEDER Messung. Die Gesundheit kommt immer mit, sonst sieht
+    HA eine CAPTCHA- oder Fehlerseite nie. Preis, Verfuegbarkeit und
+    Kaufknopf stammen nur aus vollstaendigen Messungen; nach einer
+    unvollstaendigen bleiben die zuletzt bekannten stehen.
+    """
+    quelle = m if m.vollstaendig else vorher
+    if quelle is None:
+        preis = verfuegbar = kaufknopf = None
+    else:
+        preis = float(quelle.preis) if quelle.preis is not None else None
+        verfuegbar = quelle.verfuegbar
+        kaufknopf = quelle.signal_dict.get("kaufknopf")
+    return [(_zustand_topic(a.id), json.dumps({
+        "preis": preis, "verfuegbar": verfuegbar, "gesundheit": a.gesundheit,
+        "kaufknopf": kaufknopf, "stand": _zeit(m.zeit),
+        "letzte_vollstaendige": _zeit(quelle.zeit) if quelle is not None else None}))]
+
+
+def ereignis(t) -> tuple[str, str]:
+    return EREIGNIS, json.dumps({
+        "art": t.art, "arten": list(t.arten or [t.art]),
+        "artikel_id": t.artikel_id, "name": t.name, "url": t.url,
+        "preis": float(t.preis) if t.preis is not None else None,
+        "verfuegbar": t.verfuegbar, "zeit": t.zeit.isoformat(),
+        "shop": getattr(t, "shop", None), "grund": getattr(t, "grund", None)})
+
+
+def notaus_aktiv() -> bool:
+    return bool(einstellungen.lesen("notaus", False))
+
+
+def befehl(topic: str, payload: str) -> list[tuple[str, str]]:
+    """Eingehende Nachricht verarbeiten; gibt die Antworten zum Senden zurueck."""
+    if topic == NOTAUS_SETZEN and payload in ("ON", "OFF"):
+        einstellungen.schreiben("notaus", payload == "ON")
+        return [(NOTAUS, payload)]
+    return []
+
+
+# ----------------------------------------------------------------------
+# Verbindung
+# ----------------------------------------------------------------------
+class Verbindung:
+    def __init__(self):
+        self.client = None
+        self.sperre = threading.Lock()
+
+    def starten(self) -> None:
+        cfg = einstellungen.lesen("mqtt")
+        if not cfg or not cfg.get("host"):
+            return
+        import paho.mqtt.client as paho
+        c = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id="dr37")
+        if cfg.get("benutzer"):
+            pw = tresor.entschluesseln(cfg["passwort"]) if cfg.get("passwort") else None
+            c.username_pw_set(cfg["benutzer"], pw)
+        c.will_set(STATUS, "offline", retain=True)
+        c.on_connect = self._verbunden
+        c.on_message = self._nachricht
+        c.connect_async(cfg["host"], int(cfg.get("port", 1883)))
+        c.loop_start()
+        self.client = c
+
+    def stoppen(self) -> None:
+        if self.client is not None:
+            self.client.publish(STATUS, "offline", retain=True)
+            self.client.loop_stop()
+            self.client.disconnect()
+            self.client = None
+
+    def senden(self, nachrichten, retain: bool = True) -> None:
+        if self.client is None:
+            return
+        for topic, payload in nachrichten:
+            self.client.publish(topic, payload, retain=retain)
+
+    def _verbunden(self, client, *_):
+        client.subscribe(NOTAUS_SETZEN)
+        self.senden(discovery_global())
+        self.senden([(STATUS, "online"), (NOTAUS, "ON" if notaus_aktiv() else "OFF")])
+        import artikel as artikel_mod
+        import models
+        import shops
+        from sqlalchemy import select
+        with models.sitzung() as s:
+            namen = {x.id: x.name for x in s.scalars(select(shops.Shop))}
+            for a in s.scalars(select(artikel_mod.Artikel)):
+                self.senden(discovery(a, namen.get(a.shop_id)))
+
+    def _nachricht(self, client, userdata, msg):
+        try:
+            self.senden(befehl(msg.topic, msg.payload.decode(errors="replace")))
+        except Exception:  # noqa: BLE001
+            log.exception("MQTT-Befehl fehlgeschlagen")
+
+
+verbindung = Verbindung()
+
+
+# ----------------------------------------------------------------------
+# Einstellungen
+# ----------------------------------------------------------------------
+class MqttDaten(BaseModel):
+    host: str = Field(default="", max_length=255)
+    port: int = Field(default=1883, ge=1, le=65535)
+    benutzer: str = Field(default="", max_length=200)
+    passwort: Optional[str] = Field(default=None, max_length=500)
+
+
+router = APIRouter(dependencies=[Depends(konto.angemeldet)])
+
+
+@router.get("/api/einstellungen/mqtt")
+def mqtt_lesen():
+    cfg = einstellungen.lesen("mqtt", {}) or {}
+    return {"host": cfg.get("host", ""), "port": cfg.get("port", 1883),
+            "benutzer": cfg.get("benutzer", ""), "passwort_hinterlegt": bool(cfg.get("passwort"))}
+
+
+@router.put("/api/einstellungen/mqtt")
+def mqtt_setzen(d: MqttDaten):
+    alt = einstellungen.lesen("mqtt", {}) or {}
+    neu = {"host": d.host, "port": d.port, "benutzer": d.benutzer,
+           "passwort": tresor.verschluesseln(d.passwort) if d.passwort else alt.get("passwort")}
+    einstellungen.schreiben("mqtt", neu)
+    verbindung.stoppen()
+    verbindung.starten()
+    return {"ok": True}

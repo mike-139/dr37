@@ -1,0 +1,32 @@
+# DR-37 - Pruefreihen bei jedem Push auf main und bei jedem Pull Request.
+# Baut und signiert nichts; Release-Schluessel gehoeren nicht in die
+# Repository-Secrets.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruefreihen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Abhaengigkeiten des Backends
+        run: if [ -f backend/requirements.txt ]; then pip install -r backend/requirements.txt; fi
+      - name: Pruefreihen
+        run: bash run-tests.sh

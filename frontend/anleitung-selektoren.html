@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2212%22%20fill%3D%22%23020817%22%2F%3E%3Cpath%20d%3D%22M32%208v15M25%2017l7%207%207-7%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%223.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M17%2030h30l-3%2022H20z%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%223.5%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+<title>DR-37 – Selektoren finden</title>
+<style>
+@font-face{font-family:'Archivo';font-weight:500;font-display:swap;src:url('fonts/archivo-500.woff2') format('woff2')}
+@font-face{font-family:'Archivo';font-weight:600;font-display:swap;src:url('fonts/archivo-600.woff2') format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:400;font-display:swap;src:url('fonts/jetbrainsmono-400.woff2') format('woff2')}
+:root{color-scheme:light dark;--bg:#020817;--surface:#0f172a;--line:#1e293b;--text:#f1f5f9;--muted:#94a3b8;--accent:#4f8ef7}
+@media (prefers-color-scheme: light){:root{--bg:#f1f5f9;--surface:#fff;--line:#e2e8f0;--text:#0f172a;--muted:#475569;--accent:#2563eb}}
+body{margin:0;background:var(--bg);color:var(--text);font:500 15px/1.6 'Archivo',system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px 20px 60px}
+h1{font-size:22px;margin:0 0 6px}h2{font-size:17px;margin:32px 0 8px}h3{font-size:15px;margin:20px 0 6px}
+p,li{color:var(--text)}.klein{color:var(--muted);font-size:13px}
+code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+pre{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px 12px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+a{color:var(--accent)}hr{border:none;border-top:1px solid var(--line);margin:40px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Selektoren finden</h1>
+<p class="klein">Für Shops ohne erkanntes Shopsystem. Sprache: Deutsch · <a href="#en">English below</a></p>
+
+<p>Ein Selektor sagt DR-37, an welcher Stelle der Produktseite etwas steht. DR-37 braucht bis zu drei davon. Am Shop eingetragen gelten sie für alle Artikel des Shops; ein Selektor am Artikel geht vor.</p>
+
+<table>
+<tr><th>Feld</th><th>Was es finden soll</th><th>Beispiel</th></tr>
+<tr><td>Preis</td><td>Das Element, in dem der Preis steht.</td><td><code>.product-price</code></td></tr>
+<tr><td>Ausverkauft</td><td>Ein Element, das es <b>nur</b> gibt, wenn der Artikel nicht lieferbar ist, etwa der Hinweis „Nicht verfügbar“.</td><td><code>.stock-status.out</code></td></tr>
+<tr><td>Kaufknopf</td><td>Der Knopf „In den Warenkorb“, solange man ihn drücken kann.</td><td><code>button.add-to-cart:not([disabled])</code></td></tr>
+</table>
+<p class="klein">Ein Feld reicht schon. Ausverkauft und Kaufknopf zusammen machen die Erkennung am sichersten.</p>
+
+<h2>So findest du einen Selektor (Chrome, Edge, Firefox)</h2>
+<ol>
+<li>Die Produktseite im Browser öffnen.</li>
+<li>Mit der rechten Maustaste auf den Preis klicken und <b>Untersuchen</b> wählen. Unten oder rechts öffnen sich die Entwicklertools, das Element ist markiert.</li>
+<li>Prüfen, ob wirklich das Element mit dem Preis markiert ist. Sonst in der Liste eine Zeile höher oder tiefer gehen, bis genau der Preis hervorgehoben wird.</li>
+<li>Rechtsklick auf die markierte Zeile, <b>Kopieren → Selektor kopieren</b> (Firefox: <b>CSS-Selektor</b>).</li>
+<li>Den kopierten Selektor kürzen, siehe unten, und in DR-37 eintragen.</li>
+</ol>
+
+<h2>Gute und schlechte Selektoren</h2>
+<p>Kopierte Selektoren sind oft lang und brechen, sobald der Shop seine Seite ein wenig umbaut. Besser ist ein kurzer Selektor über etwas Stabiles:</p>
+<table>
+<tr><th>Gut</th><th>Schlecht</th></tr>
+<tr><td><code>#price</code> – eine ID</td><td><code>body &gt; div:nth-child(3) &gt; div &gt; span</code> – Position auf der Seite</td></tr>
+<tr><td><code>[data-test="product-price"]</code> – ein data-Attribut</td><td><code>.css-1x8f3k2</code> – automatisch erzeugte Klassen</td></tr>
+<tr><td><code>.price-box .price</code> – sprechende Klassen</td><td><code>span:nth-of-type(2)</code></td></tr>
+</table>
+
+<h2>Selektor testen</h2>
+<p>In den Entwicklertools auf <b>Konsole</b> wechseln und eingeben:</p>
+<pre>document.querySelector(".product-price")</pre>
+<p>Erscheint das richtige Element, passt der Selektor. Erscheint <code>null</code>, findet er nichts.</p>
+<p>Für den Ausverkauft-Selektor auf einem <b>ausverkauften</b> Artikel prüfen, ob er etwas findet, und auf einem <b>lieferbaren</b>, ob er nichts findet. Beim Kaufknopf umgekehrt.</p>
+
+<h2>Woran du siehst, ob es klappt</h2>
+<p>Nach dem Speichern prüft DR-37 den Artikel innerhalb von etwa 15 Sekunden. In der Übersicht steht dann bei <b>Quelle</b> „ok“ mit Preis und Status. Steht dort „keine Daten auf der Seite“, hat keiner der Selektoren etwas gefunden.</p>
+<p>Lädt der Shop Preis oder Lagerstand erst nachträglich per JavaScript, findet der direkte Abruf sie nicht. Dann beim Shop die Abrufart auf <b>Browser</b> stellen.</p>
+
+<hr id="en">
+
+<h1>Finding selectors</h1>
+<p class="klein">For shops without a detected shop system.</p>
+<p>A selector tells DR-37 where something sits on the product page. DR-37 uses up to three. Entered on the shop they apply to all of its articles; a selector on an article takes precedence.</p>
+<ul>
+<li><b>Price</b> – the element that holds the price, e.g. <code>.product-price</code></li>
+<li><b>Sold out</b> – an element that exists <b>only</b> when the article is unavailable, e.g. <code>.stock-status.out</code></li>
+<li><b>Buy button</b> – the "add to cart" button while it can be clicked, e.g. <code>button.add-to-cart:not([disabled])</code></li>
+</ul>
+<h2>How to find one</h2>
+<ol>
+<li>Open the product page, right-click the price and choose <b>Inspect</b>.</li>
+<li>Make sure exactly the price element is highlighted; move up or down a line if not.</li>
+<li>Right-click the highlighted line, <b>Copy → Copy selector</b> (Firefox: <b>CSS Selector</b>).</li>
+<li>Shorten it to something stable – an id, a data attribute or meaningful class names – and avoid positions like <code>:nth-child(3)</code> or generated classes like <code>.css-1x8f3k2</code>.</li>
+<li>Test it in the <b>Console</b>: <code>document.querySelector(".product-price")</code> must return the element, not <code>null</code>.</li>
+</ol>
+<p>After saving, DR-37 checks the article within about 15 seconds. "ok" under <b>Source</b> means it works; "no data on page" means no selector matched. If the shop loads price or stock via JavaScript, switch the shop's fetch mode to <b>Browser</b>.</p>
+</main>
+</body>
+</html>
