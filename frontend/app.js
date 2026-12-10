@@ -94,8 +94,8 @@ function zeigeSeite(seite) {
 /* ---------------------------------------------------------- Anmeldung */
 function zeigeLogin() {
   loginVorgang = null;
-  $("loginSchritt1").style.display = "";
-  $("loginSchritt2").style.display = "none";
+  $("loginSchritt1").classList.remove("aus");
+  $("loginSchritt2").classList.add("aus");
   text($("loginFehler"), "");
   $("loginPasswort").value = "";
   if (!$("loginDialog").open) $("loginDialog").showModal();
@@ -114,8 +114,8 @@ async function loginWeiter() {
         return start();
       }
       loginVorgang = d.vorgang;
-      $("loginSchritt1").style.display = "none";
-      $("loginSchritt2").style.display = "";
+      $("loginSchritt1").classList.add("aus");
+      $("loginSchritt2").classList.remove("aus");
       $("loginCode").value = "";
       $("loginCode").focus();
       return;
@@ -127,7 +127,7 @@ async function loginWeiter() {
     start();
   } catch (e) {
     text($("loginFehler"), e.message);
-    if (loginVorgang && $("loginSchritt2").style.display !== "none") {
+    if (loginVorgang && !$("loginSchritt2").classList.contains("aus")) {
       // Vorgang ist nach einem Fehlversuch verbraucht: von vorn.
       setTimeout(zeigeLogin, 1200);
     }
@@ -757,7 +757,7 @@ async function ladeEinrichtung() {
     text(li, t(s) + ": " + (EINRICHTUNG[k] ? t("einrichtung.erledigt") : t("einrichtung.offen")));
     liste.appendChild(li);
   });
-  $("einrichtungHinweis").style.display = EINRICHTUNG.fertig ? "none" : "";
+  $("einrichtungHinweis").classList.toggle("aus", EINRICHTUNG.fertig);
   $("btnArtikelNeu").disabled = !EINRICHTUNG.fertig;
   $("btnShopNeu").disabled = !EINRICHTUNG.fertig;
 }
@@ -795,25 +795,25 @@ let TOTP_VORGANG = null;
 async function ladeTotp() {
   const ich = await api("/api/ich");
   text($("totpStand"), ich.totp ? t("totp.aktiv") : t("totp.inaktiv"));
-  $("btnTotpStart").style.display = ich.totp ? "none" : "";
-  $("btnTotpAus").style.display = ich.totp ? "" : "none";
-  $("totpAusFelder").style.display = ich.totp ? "" : "none";
-  $("btnTotpBestaetigen").style.display = "none";
-  $("totpEinrichten").style.display = "none";
+  $("btnTotpStart").classList.toggle("aus", ich.totp);
+  $("btnTotpAus").classList.toggle("aus", !ich.totp);
+  $("totpAusFelder").classList.toggle("aus", !ich.totp);
+  $("btnTotpBestaetigen").classList.add("aus");
+  $("totpEinrichten").classList.add("aus");
 }
 
 $("btnTotpStart").addEventListener("click", async () => {
   text($("totpFehler"), "");
-  $("totpRettung").style.display = "none";
+  $("totpRettung").classList.add("aus");
   try {
     const d = await api("/api/konto/totp/start", { method: "POST" });
     TOTP_VORGANG = d.vorgang;
     $("totpQr").innerHTML = d.qr_svg;   // vom eigenen Backend erzeugtes SVG ohne Text
     text($("totpGeheimnis"), d.geheimnis);
     $("totpCode").value = "";
-    $("totpEinrichten").style.display = "";
-    $("btnTotpStart").style.display = "none";
-    $("btnTotpBestaetigen").style.display = "";
+    $("totpEinrichten").classList.remove("aus");
+    $("btnTotpStart").classList.add("aus");
+    $("btnTotpBestaetigen").classList.remove("aus");
     $("totpCode").focus();
   } catch (e) { text($("totpFehler"), e.message); }
 });
@@ -828,7 +828,7 @@ $("btnTotpBestaetigen").addEventListener("click", async () => {
       const div = document.createElement("div"); text(div, c); return div;
     }));
     await ladeTotp();
-    $("totpRettung").style.display = "";
+    $("totpRettung").classList.remove("aus");
     await ladeEinrichtung();
   } catch (e) { text($("totpFehler"), e.message); }
 });
@@ -840,7 +840,7 @@ $("btnTotpAus").addEventListener("click", async () => {
       body: { passwort: $("totpAusPasswort").value, code: $("totpAusCode").value } });
     $("totpAusPasswort").value = "";
     $("totpAusCode").value = "";
-    $("totpRettung").style.display = "none";
+    $("totpRettung").classList.add("aus");
     await ladeTotp();
     await ladeEinrichtung();
   } catch (e) { text($("totpFehler"), e.message); }
@@ -849,7 +849,7 @@ $("btnTotpAus").addEventListener("click", async () => {
 async function ladeUpdateHinweis() {
   try {
     const g = await api("/api/update/github");
-    $("updateHinweis").style.display = g.verfuegbar ? "" : "none";
+    $("updateHinweis").classList.toggle("aus", !g.verfuegbar);
     if (g.verfuegbar) text($("updateHinweis"), t("update.github_verfuegbar", { version: g.version }));
   } catch (e) { /* ohne Netz kein Hinweis */ }
 }

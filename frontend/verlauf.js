@@ -39,7 +39,7 @@ async function zeigeVerlauf(a) {
   const roh = await api(`/api/artikel/${a.id}/verlauf?anzahl=5000`);
   VERLAUF.punkte = roh.filter((p) => p.preis != null)
     .map((p) => ({ zeit: Date.parse(p.zeit), preis: Number(p.preis), verfuegbar: p.verfuegbar }));
-  $("verlaufKarte").style.display = "";
+  $("verlaufKarte").classList.remove("aus");
   text($("verlaufTitel"), t("artikel.verlauf_von", { name: a.name }));
   zeichneVerlauf();
   $("verlaufKarte").scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -220,6 +220,6 @@ let verlaufGroesse = null;
 window.addEventListener("resize", () => {
   clearTimeout(verlaufGroesse);
   verlaufGroesse = setTimeout(() => {
-    if (VERLAUF.artikel && $("verlaufKarte").style.display !== "none") zeichneVerlauf();
+    if (VERLAUF.artikel && !$("verlaufKarte").classList.contains("aus")) zeichneVerlauf();
   }, 150);
 });

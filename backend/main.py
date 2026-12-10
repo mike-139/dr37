@@ -51,13 +51,19 @@ app.include_router(kauf.router)
 
 
 @app.get("/api/status")
-def status():
-    return {"version": config.laden().version}
+def status(request: Request):
+    # Die Version sehen nur lokale Aufrufer (der Update-Waechter). Fremde bekommen sie
+    # nicht - sie erleichtert gezielte Angriffe auf bekannte Schwachstellen.
+    # Auch nicht, wenn ein Proxy auf demselben Rechner (127.0.0.1) die Anfrage weiterreicht.
+    if (zugang._peer(request) in zugang.LOKAL and not zugang.via_proxy(request)
+            and "x-forwarded-for" not in request.headers and "x-forwarded-proto" not in request.headers):
+        return {"ok": True, "version": config.laden().version}
+    return {"ok": True}
 
 
-# Kopfzeilen fuer jede Antwort. Inline-Styles sind erlaubt (ein <style>-Block
-# im Markup), Skripte nur aus eigenen Dateien.
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+# Kopfzeilen fuer jede Antwort. Skripte und Styles nur aus eigenen Dateien,
+# keine Inline-Styles (die Oberflaeche nutzt app.css und Hilfsklassen).
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; "
        "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 
@@ -70,6 +76,12 @@ async def _kopfzeilen(request: Request, call_next):
     antwort.headers["X-Content-Type-Options"] = "nosniff"
     antwort.headers["Referrer-Policy"] = "no-referrer"
     antwort.headers["Content-Security-Policy"] = CSP
+    antwort.headers["Permissions-Policy"] = ("accelerometer=(), camera=(), geolocation=(), gyroscope=(), "
+                                             "microphone=(), payment=(), usb=(), interest-cohort=()")
+    antwort.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    antwort.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    if zugang.ist_https(request):
+        antwort.headers["Strict-Transport-Security"] = "max-age=31536000"
     if request.url.path.startswith("/api/"):
         antwort.headers["Cache-Control"] = "no-store"
     elif request.url.path == "/" or request.url.path.endswith((".html", ".js", ".css")):
