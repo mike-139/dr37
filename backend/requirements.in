@@ -2,7 +2,7 @@ fastapi==0.141.1
 starlette==1.10.0
 python-multipart==0.0.34
 pydantic==2.14.4
-uvicorn==0.52.4
+uvicorn==0.55.0
 SQLAlchemy==2.1.10
 cryptography==51.0.1
 httpx==0.29.0
