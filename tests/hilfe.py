@@ -45,4 +45,11 @@ def _scrypt_klein() -> None:
     konto.SCRYPT_N, konto.SCRYPT_R, konto.SCRYPT_P = 2 ** 10, 8, 1
 
 
+def _ohne_netz_fuer_systeminfo() -> None:
+    """Die Reihen fragen nie beim echten Chrome-Dienst nach."""
+    import systeminfo
+    systeminfo._abrufen = lambda: "{}"
+
+
 _scrypt_klein()
+_ohne_netz_fuer_systeminfo()

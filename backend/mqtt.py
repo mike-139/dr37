@@ -13,10 +13,11 @@ Themen:
 """
 import json
 import logging
+import ssl
 import threading
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 import einstellungen
@@ -136,6 +137,17 @@ def befehl(topic: str, payload: str) -> list[tuple[str, str]]:
 # ----------------------------------------------------------------------
 # Verbindung
 # ----------------------------------------------------------------------
+def tls_kontext(cfg: dict) -> Optional[ssl.SSLContext]:
+    """TLS-Kontext fuer den Broker: Zertifikat und Rechnername werden geprueft, mindestens TLS 1.2.
+    Mit eigener CA (PEM) fuer Broker mit selbst ausgestelltem Zertifikat."""
+    if not cfg.get("tls"):
+        return None
+    ca = cfg.get("ca_pem") or None
+    k = ssl.create_default_context(cadata=ca)
+    k.minimum_version = ssl.TLSVersion.TLSv1_2
+    return k
+
+
 class Verbindung:
     def __init__(self):
         self.client = None
@@ -150,6 +162,9 @@ class Verbindung:
         if cfg.get("benutzer"):
             pw = tresor.entschluesseln(cfg["passwort"]) if cfg.get("passwort") else None
             c.username_pw_set(cfg["benutzer"], pw)
+        kontext = tls_kontext(cfg)
+        if kontext is not None:
+            c.tls_set_context(kontext)
         c.will_set(STATUS, "offline", retain=True)
         c.on_connect = self._verbunden
         c.on_message = self._nachricht
@@ -201,6 +216,9 @@ class MqttDaten(BaseModel):
     port: int = Field(default=1883, ge=1, le=65535)
     benutzer: str = Field(default="", max_length=200)
     passwort: Optional[str] = Field(default=None, max_length=500)
+    tls: bool = False
+    # None = unveraendert, "" = eigene CA entfernen (dann gilt der Standard-Vertrauensspeicher)
+    ca_pem: Optional[str] = Field(default=None, max_length=20000)
 
 
 router = APIRouter(dependencies=[Depends(konto.angemeldet)])
@@ -210,14 +228,21 @@ router = APIRouter(dependencies=[Depends(konto.angemeldet)])
 def mqtt_lesen():
     cfg = einstellungen.lesen("mqtt", {}) or {}
     return {"host": cfg.get("host", ""), "port": cfg.get("port", 1883),
-            "benutzer": cfg.get("benutzer", ""), "passwort_hinterlegt": bool(cfg.get("passwort"))}
+            "benutzer": cfg.get("benutzer", ""), "passwort_hinterlegt": bool(cfg.get("passwort")),
+            "tls": bool(cfg.get("tls")), "ca_hinterlegt": bool(cfg.get("ca_pem"))}
 
 
 @router.put("/api/einstellungen/mqtt")
 def mqtt_setzen(d: MqttDaten):
     alt = einstellungen.lesen("mqtt", {}) or {}
+    ca = alt.get("ca_pem") if d.ca_pem is None else d.ca_pem.strip()
     neu = {"host": d.host, "port": d.port, "benutzer": d.benutzer,
-           "passwort": tresor.verschluesseln(d.passwort) if d.passwort else alt.get("passwort")}
+           "passwort": tresor.verschluesseln(d.passwort) if d.passwort else alt.get("passwort"),
+           "tls": d.tls, "ca_pem": ca or ""}
+    try:
+        tls_kontext(neu)
+    except (ssl.SSLError, ValueError):
+        raise HTTPException(422, "Das CA-Zertifikat ist kein gueltiges PEM.") from None
     einstellungen.schreiben("mqtt", neu)
     verbindung.stoppen()
     verbindung.starten()

@@ -19,6 +19,7 @@ import planer
 import rezepte
 import kauf
 import shops
+import systeminfo
 import update_manager
 import zugang
 
@@ -48,6 +49,7 @@ app.include_router(zugang.router)
 app.include_router(einrichtung.router)
 app.include_router(rezepte.router)
 app.include_router(kauf.router)
+app.include_router(systeminfo.router)
 
 
 @app.get("/api/status")

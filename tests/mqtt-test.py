@@ -185,3 +185,50 @@ def test_geraetename_mit_shop_ueber_api():
 
 if __name__ == "__main__":
     hilfe.ausfuehren(__file__)
+
+
+def _ca_pem() -> str:
+    import datetime
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    k = ec.generate_private_key(ec.SECP256R1())
+    n = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Test-CA")])
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    z = (x509.CertificateBuilder().subject_name(n).issuer_name(n).public_key(k.public_key())
+         .serial_number(x509.random_serial_number()).not_valid_before(jetzt)
+         .not_valid_after(jetzt + datetime.timedelta(days=30))
+         .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+         .sign(k, hashes.SHA256()))
+    return z.public_bytes(serialization.Encoding.PEM).decode()
+
+
+def test_tls_kontext_streng():
+    import ssl
+    import mqtt
+    assert mqtt.tls_kontext({"tls": False}) is None
+    k = mqtt.tls_kontext({"tls": True})
+    assert k.verify_mode == ssl.CERT_REQUIRED and k.check_hostname is True
+    assert k.minimum_version >= ssl.TLSVersion.TLSv1_2
+    k2 = mqtt.tls_kontext({"tls": True, "ca_pem": _ca_pem()})
+    assert k2.verify_mode == ssl.CERT_REQUIRED and k2.check_hostname is True
+
+
+def test_tls_einstellungen_und_eigene_ca():
+    import anmeldung_fuer_tests as a
+    pem = _ca_pem()
+    with a.client() as c:
+        basis = {"host": "broker.example.org", "port": 8883, "benutzer": "", "tls": True}
+        assert c.put("/api/einstellungen/mqtt", json={**basis, "ca_pem": "kein pem"}).status_code == 422
+        assert c.put("/api/einstellungen/mqtt", json={**basis, "ca_pem": pem}).status_code == 200
+        antwort = c.get("/api/einstellungen/mqtt")
+        assert antwort.json()["tls"] is True and antwort.json()["ca_hinterlegt"] is True
+        assert "BEGIN CERTIFICATE" not in antwort.text
+        # ca_pem weggelassen: die hinterlegte CA bleibt
+        assert c.put("/api/einstellungen/mqtt", json=basis).status_code == 200
+        assert c.get("/api/einstellungen/mqtt").json()["ca_hinterlegt"] is True
+        # leer: entfernt
+        assert c.put("/api/einstellungen/mqtt", json={**basis, "ca_pem": ""}).status_code == 200
+        assert c.get("/api/einstellungen/mqtt").json()["ca_hinterlegt"] is False
+        assert c.put("/api/einstellungen/mqtt", json={"host": "", "port": 1883}).status_code == 200

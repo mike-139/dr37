@@ -40,3 +40,29 @@ def test_ohne_schluessel_kein_klartext(monkeypatch):
 
 if __name__ == "__main__":
     hilfe.ausfuehren(__file__)
+
+
+def test_neues_format_hat_praefix_und_anderen_schluessel():
+    import tresor
+    g = tresor.verschluesseln("abc")
+    assert g.startswith("v2:")
+    # Mit dem frueheren Verfahren (SHA-256 statt HKDF) laesst es sich nicht lesen
+    from cryptography.fernet import InvalidToken
+    with pytest.raises(InvalidToken):
+        tresor._fernet_alt().decrypt(g[3:].encode())
+
+
+def test_altes_format_bleibt_lesbar():
+    import tresor
+    alt = tresor._fernet_alt().encrypt("altes-passwort".encode()).decode()
+    assert not alt.startswith("v2:")
+    assert tresor.entschluesseln(alt) == "altes-passwort"
+
+
+def test_manipuliertes_praefix():
+    import tresor
+    g = tresor.verschluesseln("abc")
+    with pytest.raises(tresor.TresorFehler):
+        tresor.entschluesseln("v2:" + g[3:][:-4] + "AAAA")
+    with pytest.raises(tresor.TresorFehler):
+        tresor.entschluesseln(g[3:])      # v2-Token ohne Praefix = altes Verfahren, falscher Schluessel

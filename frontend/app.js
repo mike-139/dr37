@@ -575,10 +575,24 @@ async function ladeEinstellungen() {
   $("mqttPort").value = mqtt.port;
   $("mqttBenutzer").value = mqtt.benutzer;
   $("mqttPasswort").value = "";
+  $("mqttTls").checked = !!mqtt.tls;
+  $("mqttCa").value = "";
+  text($("mqttCaStand"), mqtt.ca_hinterlegt ? t("einst.mqtt_ca_da") : "");
   await ladeZugang();
   await ladeTotp();
   await ladeUpdate();
   ladeGithub();
+  ladeSystem();
+}
+
+async function ladeSystem() {
+  try {
+    const d = await api("/api/system");
+    const nv = (x) => x || "–";
+    text($("systemStand"), t("system.stand", { dr37: nv(d.dr37), playwright: nv(d.playwright), chromium: nv(d.chromium) }));
+    $("systemHinweis").classList.toggle("aus", !d.chromium_veraltet);
+    if (d.chromium_veraltet) text($("systemHinweis"), t("system.veraltet", { chromium: d.chromium, stable: d.chrome_stable }));
+  } catch (e) { text($("systemStand"), ""); }
 }
 
 /* ---------------------------------------------------------- Update */
@@ -736,8 +750,9 @@ $("btnKanalTest").addEventListener("click", async () => {
 
 $("btnMqttSpeichern").addEventListener("click", async () => {
   const daten = { host: $("mqttHost").value.trim(), port: Number($("mqttPort").value || 1883),
-                  benutzer: $("mqttBenutzer").value.trim() };
+                  benutzer: $("mqttBenutzer").value.trim(), tls: $("mqttTls").checked };
   if ($("mqttPasswort").value) daten.passwort = $("mqttPasswort").value;
+  if ($("mqttCa").value.trim()) daten.ca_pem = $("mqttCa").value;
   try {
     await api("/api/einstellungen/mqtt", { method: "PUT", body: daten });
     alert(t("app.gespeichert"));
